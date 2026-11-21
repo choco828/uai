@@ -13,15 +13,18 @@ async function resetMock(): Promise<void> {
   await rm(join(root(), ".uai", "snapshots"), { recursive: true, force: true });
 }
 
-async function framePoint(page: Page, pane: "before" | "after", id: string): Promise<{ x: number; y: number }> {
+async function framePoint(page: Page, pane: "before" | "after", id: string, yRatio = 0.5): Promise<{ x: number; y: number }> {
   const frame = page.locator(`#${pane}-frame`);
   const box = await frame.boundingBox();
-  const rect = await page.frameLocator(`#${pane}-frame`).locator(`[data-uai-id="${id}"]`).evaluate((element) => {
+  const rect = await page.frameLocator(`#${pane}-frame`).locator(`[data-uai-id="${id}"]`).evaluate((element, ratio) => {
     const value = element.getBoundingClientRect();
-    return { x: value.left + value.width / 2, y: value.top + value.height / 2 };
-  });
+    return { x: value.left + value.width / 2, y: value.top + value.height * ratio };
+  }, yRatio);
   if (!box) throw new Error(`${pane}ペインを取得できませんでした`);
-  return { x: box.x + rect.x, y: box.y + rect.y };
+  // iframe は端末サイズのまま transform: scale() で縮小表示されているので、iframe 内の座標に倍率を掛ける
+  const cssWidth = await frame.evaluate((element: HTMLIFrameElement) => element.offsetWidth);
+  const scale = box.width / cssWidth;
+  return { x: box.x + rect.x * scale, y: box.y + rect.y * scale };
 }
 
 async function clickColor(page: Page, id: string, shift = false): Promise<void> {
@@ -36,9 +39,10 @@ async function clickColor(page: Page, id: string, shift = false): Promise<void> 
   if (shift) await page.keyboard.up("Shift");
 }
 
-async function drag(page: Page, pane: "before" | "after", fromId: string, toId: string): Promise<void> {
+// toRatio: 落とす位置(対象の高さに対する比率)。兄弟の上半分なら前へ、下半分なら後ろへ入る
+async function drag(page: Page, pane: "before" | "after", fromId: string, toId: string, toRatio = 0.5): Promise<void> {
   const start = await framePoint(page, pane, fromId);
-  const end = await framePoint(page, pane, toId);
+  const end = await framePoint(page, pane, toId, toRatio);
   await page.mouse.move(start.x, start.y);
   await page.mouse.down();
   for (let index = 1; index <= 6; index += 1) {
@@ -98,7 +102,7 @@ test("4. スポイトは一覧を増やさず色を取り込む", async ({ page 
 test("5. 移動モードで並べ替えできる", async ({ page }) => {
   await page.goto(process.env.UAI_E2E_URL as string);
   await page.locator("#move-mode").click();
-  await drag(page, "after", "home.panel-button", "home.settings-link");
+  await drag(page, "after", "home.panel-button", "home.settings-link", 0.25);
   await expect.poll(async () => page.frameLocator("#after-frame").locator("main").evaluate((main) =>
     Array.from(main.children).map((item) => item.getAttribute("data-uai-id"))
   )).toEqual(["home.header", "home.panel-button", "home.settings-link", "home.box", "home.panel"]);
@@ -153,7 +157,7 @@ test("9. バケツと移動モード中は同期イベントが送られない",
 
   await page.keyboard.press("Escape");
   await page.locator("#move-mode").click();
-  await drag(page, "after", "home.panel-button", "home.settings-link");
+  await drag(page, "after", "home.panel-button", "home.settings-link", 0.25);
   await expect(page.frameLocator("#before-frame").locator('[data-uai-id="home.panel"]')).not.toHaveClass(/open/);
 });
 
@@ -169,7 +173,7 @@ test("10. 移動モード中にボタンをクリックしてもpanelが開か�
 test("11. 兄弟の上に落とすと並べ替えでreparentにならない", async ({ page }) => {
   await page.goto(process.env.UAI_E2E_URL as string);
   await page.locator("#move-mode").click();
-  await drag(page, "after", "home.panel-button", "home.settings-link");
+  await drag(page, "after", "home.panel-button", "home.settings-link", 0.25);
   await expect(page.locator("[data-instruction-id]")).toHaveCount(1);
   await page.locator('[data-action="yaml"]').click();
   await expect(page.locator(".instruction-yaml")).toContainText('"kind":"reorder"');

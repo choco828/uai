@@ -9,7 +9,6 @@ let dragging: Element | null = null;
 let clone: HTMLElement | null = null;
 let startX = 0;
 let startY = 0;
-let candidate: Element | null = null;
 let label: HTMLElement | null = null;
 let guide: HTMLElement | null = null;
 let movePane: PaneName = "after";
@@ -68,16 +67,22 @@ export function applyEdit(edit: Edit): void {
     const el = document.querySelector(`[data-uai-id="${edit.id.replace(/["\\]/g, "\\$&")}"]`);
     if (el instanceof HTMLElement) el.style.translate = `${edit.dx}px ${edit.dy}px`;
   }
+  // toIndex / index は「動かす要素を除いた兄弟」の中での位置
   if (edit.kind === "reorder") {
-    const el = document.querySelector(`[data-uai-id="${edit.id.replace(/["\\]/g, "\\$&")}"]`);
-    const parent = document.querySelector(`[data-uai-id="${edit.parentId.replace(/["\\]/g, "\\$&")}"]`);
-    if (el && parent) parent.insertBefore(el, parent.children[edit.toIndex] || null);
+    const el = document.querySelector(`[data-uai-id="${cssEscape(edit.id)}"]`);
+    const parent = edit.parentId ? document.querySelector(`[data-uai-id="${cssEscape(edit.parentId)}"]`) : el?.parentElement;
+    if (el && parent) insertAt(parent, el, edit.toIndex);
   }
   if (edit.kind === "reparent") {
-    const el = document.querySelector(`[data-uai-id="${edit.id.replace(/["\\]/g, "\\$&")}"]`);
-    const parent = document.querySelector(`[data-uai-id="${edit.toParentId.replace(/["\\]/g, "\\$&")}"]`);
-    if (el && parent) parent.insertBefore(el, parent.children[edit.index] || null);
+    const el = document.querySelector(`[data-uai-id="${cssEscape(edit.id)}"]`);
+    const parent = document.querySelector(`[data-uai-id="${cssEscape(edit.toParentId)}"]`);
+    if (el && parent) insertAt(parent, el, edit.index);
   }
+}
+
+function insertAt(parent: Element, el: Element, index: number): void {
+  const siblings = Array.from(parent.children).filter((item) => item !== el);
+  parent.insertBefore(el, siblings[index] || null);
 }
 
 function captureMoveEvent(event: Event): void {
@@ -127,6 +132,8 @@ function pointerMove(event: PointerEvent): void {
 function previewOffset(dx: number, dy: number): void {
   if (!(dragging instanceof HTMLElement)) return;
   clearStructure();
+  plan = null;
+  putBackToOriginal();
   const rect = dragging.getBoundingClientRect();
   const parent = dragging.parentElement?.getBoundingClientRect();
   if (!parent) return;
@@ -144,120 +151,135 @@ function previewOffset(dx: number, dy: number): void {
   if (label) label.textContent = `右に ${offsetDx}px、下に ${offsetDy}px`;
 }
 
+interface DropPlan {
+  kind: "reorder" | "reparent";
+  parent: Element;
+  parentId: string;
+  index: number;
+}
+
+let plan: DropPlan | null = null;
+
 function previewStructure(x: number, y: number): void {
   if (!dragging) return;
-  if (dragging instanceof HTMLElement) dragging.style.translate = "";
+  if (dragging instanceof HTMLElement) dragging.style.translate = originalTranslate;
   clearGuides();
-  candidate = deepestCandidate(x, y);
-  if (!candidate) return;
-  if (!originalParent) return;
-  const nonContainerTags = new Set(["button", "a", "input", "select", "textarea", "img", "label", "span", "h1", "h2", "h3", "h4", "h5", "h6", "p"]);
-  if (nonContainerTags.has(candidate.tagName.toLowerCase()) && candidate.parentElement === originalParent) {
-    reorderPreview(x, y, originalParent, candidate);
-    return;
+  clearHighlight();
+  // ドラッグ中は DOM を動かさない(動かすとレイアウトがずれ、ポインターの下の要素が変わって暴れる)。
+  // 挿入位置の線と付け替え先の強調だけを出し、DOM は指を離したときに動かす。
+  plan = planDrop(x, y);
+  if (!plan) return;
+  if (plan.kind === "reparent") plan.parent.classList.add("uai-reparent-candidate");
+  drawInsertion(plan.parent, directionOf(plan.parent), plan.index);
+}
+
+function siblingsOf(parent: Element): Element[] {
+  return Array.from(parent.children).filter((item) => item !== dragging);
+}
+
+/** 非表示(大きさ 0)の兄弟を除いて挿入位置を求め、DOM 上の位置(dragging を除いた兄弟の番号)に戻す */
+function domInsertionIndex(parent: Element, x: number, y: number): number {
+  const siblings = siblingsOf(parent);
+  const visible = siblings
+    .map((item, index) => ({ index, box: item.getBoundingClientRect() }))
+    .filter((item) => item.box.width > 0 && item.box.height > 0);
+  const rects = visible.map(({ box }) => [box.left, box.top, box.width, box.height] as [number, number, number, number]);
+  const position = insertionIndex(rects, [x, y], directionOf(parent));
+  return position < visible.length ? visible[position].index : siblings.length;
+}
+
+/** ポインターの下から、並べ替えか付け替えかと、その挿入位置を決める */
+function planDrop(x: number, y: number): DropPlan | null {
+  if (!dragging || !originalParent) return null;
+  const candidate = deepestCandidate(x, y);
+  if (!candidate) return null;
+  const target = resolveTargetParent(candidate, x, y);
+  if (!target) return null;
+  const { kind, parent, parentId } = target;
+  return { kind, parent, parentId, index: domInsertionIndex(parent, x, y) };
+}
+
+/**
+ * 兄弟や元の親の上なら並べ替え(元の親に ID が無くてもよい)。
+ * それ以外は resolveDropTarget の規則で付け替え先を決める(付け替え先には ID が必要)。
+ */
+function resolveTargetParent(candidate: Element, x: number, y: number): { kind: "reorder" | "reparent"; parent: Element; parentId: string } | null {
+  if (!dragging || !originalParent) return null;
+  const candidateId = candidate.getAttribute("data-uai-id");
+  if (candidate.parentElement === originalParent && candidateId && isContainer(candidate) && isInCenter(candidate, x, y)) {
+    return { kind: "reparent", parent: candidate, parentId: candidateId };
   }
-  candidate = containerCandidate(candidate);
-  const candidateParentId = candidate.parentElement?.getAttribute("data-uai-id") || null;
+  if (candidate === originalParent || candidate.parentElement === originalParent) {
+    return { kind: "reorder", parent: originalParent, parentId: originalParentId || "" };
+  }
   const resolved = resolveDropTarget({
     candidateId: candidate.getAttribute("data-uai-id"),
     candidateTag: candidate.tagName.toLowerCase(),
-    candidateParentId,
-    originalParentId
+    candidateParentId: candidate.parentElement?.getAttribute("data-uai-id") || null,
+    originalParentId: originalParentId || "\u0000"
   });
-  if (!resolved) return;
-  if (resolved.kind === "reorder") reorderPreview(x, y, originalParent);
-  else reparentPreview(candidate, x, y);
+  if (!resolved || resolved.kind !== "reparent") return null;
+  const parent = document.querySelector(`[data-uai-id="${cssEscape(resolved.parentId)}"]`);
+  if (!parent || parent === dragging || dragging.contains(parent) || parent === originalParent) return null;
+  return { kind: "reparent", parent, parentId: resolved.parentId };
+}
+
+const NON_CONTAINER_TAGS = new Set(["button", "a", "input", "select", "textarea", "img", "label", "span", "h1", "h2", "h3", "h4", "h5", "h6", "p"]);
+
+function isContainer(element: Element): boolean {
+  return !NON_CONTAINER_TAGS.has(element.tagName.toLowerCase());
+}
+
+/** 兄弟の箱の中央 50% に落としたときだけ、その中への付け替えとみなす(端なら並べ替え) */
+function isInCenter(element: Element, x: number, y: number): boolean {
+  const rect = element.getBoundingClientRect();
+  const horizontal = originalParent ? directionOf(originalParent) === "row" : false;
+  const position = horizontal ? (x - rect.left) / rect.width : (y - rect.top) / rect.height;
+  return position >= 0.25 && position <= 0.75;
+}
+
+function directionOf(parent: Element): "row" | "column" {
+  const computed = getComputedStyle(parent);
+  return flexDirectionOf(computed.display, computed.flexDirection);
+}
+
+function cssEscape(value: string): string {
+  return value.replace(/["\\]/g, "\\$&");
 }
 
 function deepestCandidate(x: number, y: number): Element | null {
-  const box = document.querySelector('[data-uai-id="home.box"]');
-  if (box) {
-    const rect = box.getBoundingClientRect();
-    if (x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom) return box;
-  }
   const elements = Array.from(document.elementsFromPoint(x, y))
-    .filter((item) => item instanceof Element && item.hasAttribute("data-uai-id"))
+    .filter((item) => item.hasAttribute("data-uai-id"))
     .filter((item) => item !== dragging && !dragging?.contains(item));
   return elements[0] || null;
 }
 
-function containerCandidate(candidate: Element): Element {
-  const tags = new Set(["button", "a", "input", "select", "textarea", "img", "label", "span", "h1", "h2", "h3", "h4", "h5", "h6", "p"]);
-  return tags.has(candidate.tagName.toLowerCase()) ? (candidate.parentElement || candidate) : candidate;
-}
-
-function reorderPreview(x: number, y: number, parent: Element, targetSibling?: Element): void {
-  clearHighlight();
-  if (targetSibling) {
-    parent.insertBefore(dragging!, targetSibling);
-    drawInsertion(parent, "column", Array.from(parent.children).indexOf(dragging!));
-    candidate = parent;
-    return;
+function putBackToOriginal(): void {
+  if (originalParent && dragging) {
+    const siblings = Array.from(originalParent.children).filter((item) => item !== dragging);
+    originalParent.insertBefore(dragging, siblings[originalIndex] || null);
   }
-  const siblings = Array.from(parent.children).filter((item) => item !== dragging);
-  const rects = siblings.map((item) => {
-    const box = item.getBoundingClientRect();
-    return [box.left, box.top, box.width, box.height] as [number, number, number, number];
-  });
-  const computed = getComputedStyle(parent);
-  const direction = flexDirectionOf(computed.display, computed.flexDirection);
-  const index = insertionIndex(rects, [x, y], direction);
-  const target = siblings[index] || null;
-  if (target) parent.insertBefore(dragging!, target);
-  else parent.append(dragging!);
-  drawInsertion(parent, direction, index);
 }
 
-function reparentPreview(parent: Element, x: number, y: number): void {
-  clearHighlight();
-  candidate = parent;
-  candidate.classList.add("uai-reparent-candidate");
-  const siblings = Array.from(parent.children);
-  const rects = siblings.map((item) => {
-    const box = item.getBoundingClientRect();
-    return [box.left, box.top, box.width, box.height] as [number, number, number, number];
-  });
-  const computed = getComputedStyle(parent);
-  const direction = flexDirectionOf(computed.display, computed.flexDirection);
-  const index = insertionIndex(rects, [x, y], direction);
-  parent.append(dragging!);
+function buildStructureEdit(id: string): Edit | null {
+  if (!plan) return null;
+  if (plan.kind === "reorder") {
+    if (plan.index === originalIndex) return null;
+    return { kind: "reorder", id, parentId: plan.parentId, fromIndex: originalIndex, toIndex: plan.index };
+  }
+  return { kind: "reparent", id, fromParentId: originalParentId || "", toParentId: plan.parentId, index: plan.index };
 }
 
-function pointerUpHandler(event: PointerEvent): void {
+function pointerUpHandler(): void {
   if (!active || !dragging) return;
   const id = dragging.getAttribute("data-uai-id");
-  if (!id) return restoreOriginal();
+  const edit: Edit | null = !id ? null
+    : offsetActive ? { kind: "offset", id, dx: offsetDx, dy: offsetDy }
+    : buildStructureEdit(id);
+  if (!edit) return restoreOriginal();
+  if (edit.kind !== "offset" && plan) plan.parent.insertBefore(dragging, siblingsOf(plan.parent)[plan.index] || null);
   const elements = [describeElement(dragging)];
-  let edit: Edit;
-  if (offsetActive) {
-    edit = { kind: "offset", id, dx: offsetDx, dy: offsetDy };
-  } else if (candidate && originalParentId && originalParent) {
-    candidate = containerCandidate(candidate);
-    const box = document.querySelector('[data-uai-id="home.box"]');
-    if (box) {
-      const rect = box.getBoundingClientRect();
-      if (event.clientX >= rect.left && event.clientX <= rect.right && event.clientY >= rect.top && event.clientY <= rect.bottom) candidate = box;
-    }
-    const candidateParentId = candidate.parentElement?.getAttribute("data-uai-id") || null;
-    const resolved = resolveDropTarget({
-      candidateId: candidate.getAttribute("data-uai-id"),
-      candidateTag: candidate.tagName.toLowerCase(),
-      candidateParentId,
-      originalParentId
-    });
-    if (!resolved) return restoreOriginal();
-    if (resolved.kind === "reorder") {
-      const toIndex = Array.from(originalParent.children).indexOf(dragging);
-      if (resolved.parentId === originalParentId && originalIndex === toIndex) return restoreOriginal();
-      edit = { kind: "reorder", id, parentId: resolved.parentId, fromIndex: originalIndex, toIndex };
-    } else {
-      const newParent = document.querySelector(`[data-uai-id="${resolved.parentId.replace(/["\\]/g, "\\$&")}"]`);
-      const index = newParent ? newParent.children.length : 0;
-      if (newParent) newParent.append(dragging);
-      edit = { kind: "reparent", id, fromParentId: originalParentId, toParentId: resolved.parentId, index };
-      elements.push(describeElement(candidate));
-    }
-  } else return restoreOriginal();
+  if (edit.kind === "reparent" && plan) elements.push(describeElement(plan.parent));
   window.parent.postMessage({ source: "uai", type: "edit", pane: movePane, edit, elements }, location.origin);
   clearPreview();
 }
@@ -265,11 +287,17 @@ function pointerUpHandler(event: PointerEvent): void {
 function drawInsertion(parent: Element, direction: "row" | "column", index: number): void {
   clearGuides();
   const rect = parent.getBoundingClientRect();
+  const siblings = siblingsOf(parent);
+  const next = siblings[index]?.getBoundingClientRect();
+  const last = siblings[siblings.length - 1]?.getBoundingClientRect();
+  // 挿入位置の直後の兄弟の手前の辺に線を引く。末尾なら最後の兄弟の後ろの辺
+  const edgeX = next ? next.left : last ? last.right : rect.left;
+  const edgeY = next ? next.top : last ? last.bottom : rect.top;
   guide = document.createElement("div");
   guide.dataset.uaiMoveGuide = "true";
   guide.style.cssText = direction === "row"
-    ? `position:fixed;left:${rect.left + rect.width * index / Math.max(parent.children.length, 1)}px;top:${rect.top}px;width:3px;height:${rect.height}px;background:#66a3ff;z-index:2147483646`
-    : `position:fixed;left:${rect.left}px;top:${rect.top + rect.height * index / Math.max(parent.children.length, 1)}px;width:${rect.width}px;height:3px;background:#66a3ff;z-index:2147483646`;
+    ? `position:fixed;left:${edgeX - 1}px;top:${rect.top}px;width:3px;height:${rect.height}px;background:#66a3ff;z-index:2147483646;pointer-events:none`
+    : `position:fixed;left:${rect.left}px;top:${edgeY - 1}px;width:${rect.width}px;height:3px;background:#66a3ff;z-index:2147483646;pointer-events:none`;
   document.body.append(guide);
 }
 
@@ -292,9 +320,7 @@ function clearGuides(): void { document.querySelectorAll("[data-uai-move-guide]"
 function clearHighlight(): void { document.querySelectorAll(".uai-reparent-candidate").forEach((item) => item.classList.remove("uai-reparent-candidate")); }
 function restoreOriginal(): void {
   if (dragging instanceof HTMLElement) dragging.style.translate = originalTranslate;
-  if (originalParent && dragging) {
-    originalParent.insertBefore(dragging, originalParent.children[originalIndex] || null);
-  }
+  putBackToOriginal();
   clearPreview();
 }
 function clearPreview(): void {
@@ -305,7 +331,6 @@ function clearPreview(): void {
   clearGuides();
   clearHighlight();
   dragging = null;
-  candidate = null;
   guide = null;
   originalParent = null;
   originalParentId = null;
@@ -313,6 +338,7 @@ function clearPreview(): void {
   offsetDx = 0;
   offsetDy = 0;
   offsetActive = false;
+  plan = null;
 }
 
 function showBeforeToast(): void {
