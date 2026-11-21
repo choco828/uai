@@ -1,0 +1,250 @@
+import type { PaneName, SyncEvent, UaiMessage } from "../../shared/protocol.js";
+import { isUaiMessage } from "../../shared/protocol.js";
+import { toScrollRatio, fromScrollRatio } from "../../shared/sync.js";
+import { enterSelectMode, exitSelectMode, isSelecting, highlight, clearHighlight } from "./selection.js";
+
+const paneElement = Array.from(document.scripts).find((script) => script.dataset.uaiPane) as HTMLScriptElement | undefined;
+const pane = paneElement?.dataset.uaiPane as PaneName | undefined;
+if (pane) {
+  const currentPane: PaneName = pane;
+  let replaying = false;
+  let rate = 1;
+  let paused = false;
+  let lastStart = 0;
+  let startGroup: Animation[] = [];
+
+  function send(message: UaiMessage): void {
+    window.parent.postMessage(message, location.origin);
+  }
+
+  function reportReady(): void {
+    send({ source: "uai", type: "ready", pane: currentPane, path: getPanePath() });
+  }
+
+  function getPanePath(): string {
+    const marker = currentPane === "before" ? "/pane/before/" : "/pane/after/";
+    const index = location.pathname.indexOf(marker);
+    return index >= 0 ? location.pathname.slice(index + marker.length) : location.pathname;
+  }
+
+  function emit(event: SyncEvent): void {
+    if (!replaying && !isSelecting()) send({ source: "uai", type: "event", pane: currentPane, event });
+  }
+
+  function coordinateFor(target: Element): { rx: number; ry: number } | undefined {
+    const rect = target.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return undefined;
+    return {
+      rx: (rect.left + rect.width / 2) / window.innerWidth,
+      ry: (rect.top + rect.height / 2) / window.innerHeight
+    };
+  }
+
+  document.addEventListener("click", (event) => {
+    const target = event.target instanceof Element ? event.target : null;
+    const closest = target?.closest("[data-uai-id]");
+    const element = closest || target;
+    if (!element) return;
+    const id = closest?.getAttribute("data-uai-id") || undefined;
+    emit({ kind: "click", id, coordinate: id ? undefined : coordinateFor(element), timestamp: Date.now() });
+  }, true);
+
+  document.addEventListener("input", (event) => {
+    if (!(event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement)) return;
+    const target = event.target;
+    const id = target.closest("[data-uai-id]")?.getAttribute("data-uai-id") || undefined;
+    emit({ kind: "input", id, coordinate: id ? undefined : coordinateFor(target), value: target.value, timestamp: Date.now() });
+  }, true);
+
+  document.addEventListener("change", (event) => {
+    if (!(event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement)) return;
+    const target = event.target;
+    const id = target.closest("[data-uai-id]")?.getAttribute("data-uai-id") || undefined;
+    const checked = target instanceof HTMLInputElement ? target.checked : undefined;
+    emit({ kind: "change", id, coordinate: id ? undefined : coordinateFor(target), value: target instanceof HTMLSelectElement ? target.value : undefined, checked, timestamp: Date.now() });
+  }, true);
+
+  document.addEventListener("keydown", (event) => {
+    if (!["Enter", "Escape", "Tab", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.key)) return;
+    const target = event.target instanceof Element ? event.target : document.documentElement;
+    const id = target.closest("[data-uai-id]")?.getAttribute("data-uai-id") || undefined;
+    emit({ kind: "keydown", id, coordinate: id ? undefined : coordinateFor(target), key: event.key, timestamp: Date.now() });
+  }, true);
+
+  let scrollQueued = false;
+  function recordScroll(): void {
+    scrollQueued = false;
+    const target = document.documentElement;
+    emit({
+      kind: "scroll",
+      coordinate: {
+        rx: toScrollRatio(window.scrollX, target.scrollWidth, window.innerWidth),
+        ry: toScrollRatio(window.scrollY, target.scrollHeight, window.innerHeight)
+      },
+      scrollLeftRatio: toScrollRatio(window.scrollX, target.scrollWidth, window.innerWidth),
+      scrollTopRatio: toScrollRatio(window.scrollY, target.scrollHeight, window.innerHeight),
+      timestamp: Date.now()
+    });
+  }
+  document.addEventListener("scroll", (event) => {
+    if (scrollQueued) return;
+    scrollQueued = true;
+    requestAnimationFrame(() => {
+      scrollQueued = false;
+      const target = event.target instanceof Element ? event.target : null;
+      const closest = target?.closest("[data-uai-id]");
+      if (closest) {
+        const id = closest.getAttribute("data-uai-id") || undefined;
+        emit({
+          kind: "scroll",
+          id,
+          scrollLeftRatio: toScrollRatio(closest.scrollLeft, closest.scrollWidth, closest.clientWidth),
+          scrollTopRatio: toScrollRatio(closest.scrollTop, closest.scrollHeight, closest.clientHeight),
+          timestamp: Date.now()
+        });
+      } else {
+        recordScroll();
+      }
+    });
+  }, true);
+
+  function applyToNew(): void {
+    for (const animation of document.getAnimations()) {
+      animation.playbackRate = rate;
+      if (paused) animation.pause();
+    }
+  }
+  function resumeAll(): void {
+    for (const animation of document.getAnimations()) {
+      if (animation.playState === "paused") animation.play();
+    }
+  }
+  function animationMax(group: Animation[]): number {
+    let maxMs = 0;
+    for (const animation of group) {
+      const end = animation.effect?.getComputedTiming().endTime;
+      if (typeof end === "number") maxMs = Math.max(maxMs, end);
+    }
+    return maxMs;
+  }
+  function reportAnimations(): void {
+    send({ source: "uai", type: "animations", pane: currentPane, maxMs: animationMax(startGroup.length ? startGroup : document.getAnimations()) });
+  }
+
+  document.addEventListener("animationstart", () => {
+    const now = performance.now();
+    const newlyStarted = document.getAnimations();
+    if (now - lastStart > 300) startGroup = newlyStarted;
+    else startGroup = [...startGroup, ...newlyStarted.filter((item) => !startGroup.includes(item))];
+    lastStart = now;
+    applyToNew();
+    if (paused) reportAnimations();
+  }, true);
+  document.addEventListener("transitionrun", () => {
+    const now = performance.now();
+    const newlyStarted = document.getAnimations();
+    if (now - lastStart > 300) startGroup = newlyStarted;
+    else startGroup = [...startGroup, ...newlyStarted.filter((item) => !startGroup.includes(item))];
+    lastStart = now;
+    applyToNew();
+    if (paused) reportAnimations();
+  }, true);
+
+  function replay(event: SyncEvent): void {
+    replaying = true;
+    let target: Element | null = null;
+    if (event.id) target = document.querySelector(`[data-uai-id="${event.id.replace(/["\\]/g, "\\$&")}"]`);
+    if (!target && event.coordinate) {
+      const x = event.coordinate.rx * window.innerWidth;
+      const y = event.coordinate.ry * window.innerHeight;
+      target = document.elementFromPoint(x, y);
+    }
+    if (!target) {
+      send({ source: "uai", type: "notFound", pane: currentPane });
+      replaying = false;
+      return;
+    }
+    if (event.kind === "click" && target instanceof HTMLElement) target.click();
+    if (event.kind === "input") {
+      if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) {
+        target.value = event.value || "";
+        target.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+    }
+    if (event.kind === "change") {
+      if (target instanceof HTMLInputElement) {
+        target.checked = Boolean(event.checked);
+        target.dispatchEvent(new Event("change", { bubbles: true }));
+      } else if (target instanceof HTMLSelectElement) {
+        target.value = event.value || "";
+        target.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+    }
+    if (event.kind === "scroll") {
+      if (event.id) {
+        const scrollTarget = document.querySelector(`[data-uai-id="${event.id.replace(/["\\]/g, "\\$&")}"]`);
+        if (scrollTarget instanceof HTMLElement) {
+          scrollTarget.scrollLeft = fromScrollRatio(event.scrollLeftRatio || 0, scrollTarget.scrollWidth, scrollTarget.clientWidth);
+          scrollTarget.scrollTop = fromScrollRatio(event.scrollTopRatio || 0, scrollTarget.scrollHeight, scrollTarget.clientHeight);
+        }
+      } else {
+        window.scrollTo(
+          fromScrollRatio(event.scrollLeftRatio || 0, document.documentElement.scrollWidth, window.innerWidth),
+          fromScrollRatio(event.scrollTopRatio || 0, document.documentElement.scrollHeight, window.innerHeight)
+        );
+      }
+    }
+    if (event.kind === "keydown") target.dispatchEvent(new KeyboardEvent("keydown", { key: event.key, bubbles: true }));
+    replaying = false;
+  }
+
+  function showNotFound(): void {
+    const toast = document.createElement("div");
+    toast.textContent = "対応なし";
+    toast.style.cssText = "position:fixed;z-index:2147483647;left:50%;top:16px;transform:translateX(-50%);background:#d92d20;color:white;padding:10px 14px;border-radius:8px;font:14px sans-serif";
+    document.body.append(toast);
+    setTimeout(() => toast.remove(), 2000);
+  }
+
+  addEventListener("message", (message: MessageEvent) => {
+    if (!isUaiMessage(message.data)) return;
+    const data = message.data;
+    if (data.pane !== currentPane) return;
+    if (data.type === "replay") replay(data.event);
+    if (data.type === "navigate") location.href = new URL(`/pane/${currentPane}/${data.path}`, location.origin).href;
+    if (data.type === "setRate") { rate = data.rate; applyToNew(); }
+    if (data.type === "pause") { paused = true; applyToNew(); reportAnimations(); }
+    if (data.type === "play") { paused = false; resumeAll(); }
+    if (data.type === "step" && paused) {
+      for (const animation of document.getAnimations()) {
+        if (typeof animation.currentTime === "number") animation.currentTime += 1000 / 60;
+      }
+    }
+    if (data.type === "seek" && paused) {
+      const group = startGroup.length ? startGroup : document.getAnimations();
+      let maxMs = 0;
+      for (const animation of group) {
+        animation.currentTime = data.ms;
+        const timing = animation.effect?.getComputedTiming();
+        const end = timing?.endTime;
+        if (typeof end === "number") maxMs = Math.max(maxMs, end);
+      }
+      send({ source: "uai", type: "animations", pane: currentPane, maxMs });
+    }
+    if (data.type === "setDevice") {
+      const { top, right, bottom, left } = data.safeArea;
+      document.documentElement.style.setProperty("--uai-safe-top", `${top}px`);
+      document.documentElement.style.setProperty("--uai-safe-right", `${right}px`);
+      document.documentElement.style.setProperty("--uai-safe-bottom", `${bottom}px`);
+      document.documentElement.style.setProperty("--uai-safe-left", `${left}px`);
+    }
+    if (data.type === "setMode") data.mode === "select" ? enterSelectMode(currentPane) : exitSelectMode();
+    if (data.type === "highlight") highlight(data.ids);
+    if (data.type === "clearHighlight") clearHighlight();
+    if (data.type === "notFound") showNotFound();
+  });
+
+  addEventListener("hashchange", () => send({ source: "uai", type: "navigated", pane: currentPane, path: getPanePath() }));
+  send({ source: "uai", type: "navigated", pane: currentPane, path: getPanePath() });
+  reportReady();
+}

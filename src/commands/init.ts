@@ -1,0 +1,141 @@
+import { mkdir, readFile, writeFile, stat } from "node:fs/promises";
+import { join, resolve, dirname, relative } from "node:path";
+import { fileURLToPath } from "node:url";
+import { info } from "../core/log.js";
+import { DEFAULT_CONFIG, UaiConfig, writeConfig } from "../core/config.js";
+import { getConventions, UaiTarget } from "../core/templates.js";
+
+export interface InitOptions {
+  target?: UaiTarget;
+  agent?: "claude" | "codex" | "generic";
+  cwd?: string;
+}
+
+export async function initProject(options: InitOptions = {}): Promise<string[]> {
+  const root = resolve(options.cwd || process.cwd());
+  const target = options.target || "web";
+  const agent = options.agent || "claude";
+  const created: string[] = [];
+  await mkdir(join(root, ".uai", "prototype"), { recursive: true });
+
+  if (!await exists(join(root, ".uai", "config.json"))) {
+    const config: UaiConfig = { ...DEFAULT_CONFIG, target };
+    await writeConfig(root, config);
+    created.push(".uai/config.json");
+  } else {
+    created.push(".uai/config.json（既存のためスキップ）");
+  }
+
+  await writeIfMissing(root, join(root, ".uai", ".gitignore"), "snapshots/\nruntime.json\nstate.json\n", created);
+  await writeIfMissing(root, join(root, ".uai", "prototype", "index.html"), homeHtml(), created);
+  await writeIfMissing(root, join(root, ".uai", "prototype", "settings.html"), settingsHtml(), created);
+  await writeIfMissing(root, join(root, ".uai", "prototype", "tokens.css"), tokensCss(), created);
+  await writeIfMissing(root, join(root, ".uai", "prototype", "app.css"), appCss(), created);
+  await writeIfMissing(root, join(root, ".uai", "prototype", "UAI_CONVENTIONS.md"), getConventions(target), created);
+
+  const cliPath = resolve(dirname(fileURLToPath(import.meta.url)), "..", "cli.js");
+  // cmd.exe は bat を OEM コードページで読むため、日本語を含む絶対パスを bat に直接書くと文字化けする。
+  // bat は ASCII だけにし、絶対パスは UTF-8 で読める launch.cjs に持たせる。
+  await writeIfMissing(root, join(root, ".uai", "launch.cjs"), launcherScript(cliPath), created);
+  await writeIfMissing(root, join(root, "uai.bat"), `@echo off\r\ncd /d "%~dp0"\r\nnode "%~dp0.uai\\launch.cjs" open\r\n`, created);
+  await updateAgentGuide(root, agent);
+  if (agent === "claude") await updateMcpConfig(root, cliPath);
+
+  info("UAI プロジェクトを初期化しました。");
+  for (const item of created) info(`- ${item}`);
+  if (agent !== "claude") info(".mcp.json の登録は Claude Code 以外では次の設定を手動で追加してください:");
+  if (agent !== "claude") info(`  node ${cliPath} mcp`);
+  info("次の手順: uai.bat を実行するか、uai open を実行してください。");
+  return created;
+}
+
+async function exists(path: string): Promise<boolean> {
+  try { await stat(path); return true; } catch { return false; }
+}
+
+async function writeIfMissing(root: string, path: string, content: string, created: string[]): Promise<void> {
+  const relativePath = relative(root, path).replace(/\\/g, "/");
+  if (await exists(path)) {
+    created.push(`${relativePath}（既存のためスキップ）`);
+    return;
+  }
+  await writeFile(path, content, "utf8");
+  created.push(relativePath);
+}
+
+async function updateAgentGuide(root: string, agent: "claude" | "codex" | "generic"): Promise<void> {
+  const filename = agent === "claude" ? "CLAUDE.md" : "AGENTS.md";
+  const path = join(root, filename);
+  let text = "";
+  try { text = await readFile(path, "utf8"); } catch (cause) {
+    if ((cause as NodeJS.ErrnoException).code !== "ENOENT") throw new Error(`AI ガイドを読み込めませんでした: ${cause instanceof Error ? cause.message : String(cause)}`);
+  }
+  const begin = "<!-- UAI:BEGIN -->";
+  const end = "<!-- UAI:END -->";
+  const guide = `${begin}\n${agentGuide()}\n${end}`;
+  const start = text.indexOf(begin);
+  const finish = text.indexOf(end);
+  let next: string;
+  if (start >= 0 && finish >= start) next = `${text.slice(0, start)}${guide}${text.slice(finish + end.length)}`;
+  else next = text ? `${text.trimEnd()}\n\n${guide}\n` : `${guide}\n`;
+  await writeFile(path, next, "utf8");
+}
+
+function agentGuide(): string {
+  return `# UAI の使い方
+
+UI の変更を「UAI 経由で」と頼まれたら、まず \`uai_snapshot\` を呼び、\`.uai/prototype/\` を編集し、\`uai_open\` で人に見せてください。
+
+- モックの約束事は \`.uai/prototype/UAI_CONVENTIONS.md\` を確認してください。
+- 採用されたら実アプリへ移植してください。
+- MCPツール一覧: \`uai_open\`、\`uai_status\`、\`uai_snapshot\`、\`uai_get_instructions\`、\`uai_set_instruction_status\`、\`uai_port_queue\`
+
+## 人から「UAI の指示を反映して」と言われたら
+1. 編集の前に \`uai_snapshot\` を呼ぶ（変更前と比べるため）。
+2. \`uai_get_instructions\` で未対応の指示を取得する。
+3. 各指示を \`in_progress\` にする。
+4. \`elements[].id\` / \`target\` を手掛かりに \`.uai/prototype/\` を編集する。
+5. 終わった指示を \`done\` にする。
+6. \`uai_open\` で人に確認してもらう。`;
+}
+
+async function updateMcpConfig(root: string, cliPath: string): Promise<void> {
+  const path = join(root, ".mcp.json");
+  let json: Record<string, unknown> = {};
+  try { json = JSON.parse(await readFile(path, "utf8")); } catch (cause) {
+    if ((cause as NodeJS.ErrnoException).code !== "ENOENT") throw new Error(`.mcp.json を読み込めませんでした: ${cause instanceof Error ? cause.message : String(cause)}`);
+  }
+  const servers = typeof json.mcpServers === "object" && json.mcpServers ? json.mcpServers as Record<string, unknown> : {};
+  const next = { ...json, mcpServers: { ...servers, uai: { command: "node", args: [cliPath, "mcp"] } } };
+  await writeFile(path, `${JSON.stringify(next, null, 2)}\n`, "utf8");
+}
+
+function launcherScript(cliPath: string): string {
+  return `// uai init が生成した起動スクリプト。UAI 本体の場所が変わったら uai init をやり直すか、下のパスを書き換える。
+const { spawn } = require("node:child_process");
+const cli = ${JSON.stringify(cliPath)};
+const child = spawn(process.execPath, [cli, ...process.argv.slice(2)], { stdio: "inherit" });
+child.on("error", (error) => { process.stderr.write("UAI を起動できませんでした: " + error.message + "\\n"); process.exit(1); });
+child.on("exit", (code) => process.exit(code ?? 0));
+`;
+}
+
+function homeHtml(): string {
+  return `<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ホーム</title><link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="app.css"></head>
+<body><main data-uai-id="home.screen" data-uai-target="HomeScreen"><header data-uai-id="home.header"><h1>ホーム</h1></header><button id="open-settings" data-uai-id="home.settings-link">設定へ</button><button id="panel-button" data-uai-id="home.panel-button">パネルを開く</button><section id="panel" class="panel" data-uai-id="home.panel">設定パネル</section></main><script>document.querySelector("#open-settings").addEventListener("click",()=>location.href="settings.html");document.querySelector("#panel-button").addEventListener("click",()=>document.querySelector("#panel").classList.toggle("open"));</script></body></html>`;
+}
+
+function settingsHtml(): string {
+  return `<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>設定</title><link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="app.css"></head>
+<body><main data-uai-id="settings.screen" data-uai-target="SettingsScreen"><h1>設定</h1><a href="index.html" data-uai-id="settings.home-link">ホームへ</a><label>通知<input type="checkbox" data-uai-id="settings.notifications"></label></main></body></html>`;
+}
+
+function tokensCss(): string {
+  return `:root{--bg:#10131a;--surface:#1a1f2b;--text:#f5f7fb;--primary:#66a3ff;--space-sm:8px;--space-md:16px;--radius-md:12px;--ease-standard:cubic-bezier(.2,.8,.2,1);}`;
+}
+
+function appCss(): string {
+  return `*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font-family:sans-serif}main{display:flex;flex-direction:column;gap:var(--space-md);padding:var(--space-md)}button,input{font:inherit}button{padding:12px 16px;border:0;border-radius:var(--radius-md);background:var(--primary);color:#06101f;transition:transform 180ms var(--ease-standard),background 180ms var(--ease-standard)}button:active{transform:scale(.96)}.panel{max-height:0;overflow:hidden;opacity:0;padding:0 var(--space-md);background:var(--surface);transition:max-height 300ms var(--ease-standard),opacity 180ms var(--ease-standard),padding 300ms var(--ease-standard)}.panel.open{max-height:240px;opacity:1;padding:var(--space-md)}a{color:var(--primary)}`;
+}

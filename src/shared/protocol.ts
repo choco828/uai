@@ -1,0 +1,40 @@
+import type { ElementInfo } from "./describe.js";
+
+export type PaneName = "before" | "after";
+
+export interface SyncEvent {
+  kind: "click" | "input" | "change" | "scroll" | "keydown";
+  id?: string;
+  coordinate?: { rx: number; ry: number };
+  value?: string;
+  checked?: boolean;
+  scrollTopRatio?: number;
+  scrollLeftRatio?: number;
+  key?: string;
+  timestamp: number;
+}
+
+export type UaiMessage =
+  | { source: "uai"; type: "ready"; pane: PaneName; path: string }
+  | { source: "uai"; type: "event"; pane: PaneName; event: SyncEvent }
+  | { source: "uai"; type: "navigated"; pane: PaneName; path: string }
+  | { source: "uai"; type: "animations"; pane: PaneName; maxMs: number }
+  | { source: "uai"; type: "replay"; pane: PaneName; event: SyncEvent }
+  | { source: "uai"; type: "navigate"; pane: PaneName; path: string }
+  | { source: "uai"; type: "setRate"; pane: PaneName; rate: number }
+  | { source: "uai"; type: "pause"; pane: PaneName }
+  | { source: "uai"; type: "play"; pane: PaneName }
+  | { source: "uai"; type: "step"; pane: PaneName }
+  | { source: "uai"; type: "seek"; pane: PaneName; ms: number }
+  | { source: "uai"; type: "setDevice"; pane: PaneName; safeArea: { top: number; right: number; bottom: number; left: number } }
+  | { source: "uai"; type: "setMode"; pane: PaneName; mode: "normal" | "select" }
+  | { source: "uai"; type: "highlight"; pane: PaneName; ids: string[] }
+  | { source: "uai"; type: "clearHighlight"; pane: PaneName }
+  | { source: "uai"; type: "selection"; pane: PaneName; path: string; rect: [number, number, number, number]; elements: ElementInfo[] }
+  | { source: "uai"; type: "selectCancel"; pane: PaneName }
+  | { source: "uai"; type: "notFound"; pane: PaneName };
+
+export function isUaiMessage(value: unknown): value is UaiMessage {
+  if (!value || typeof value !== "object") return false;
+  return (value as { source?: unknown }).source === "uai";
+}

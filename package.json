@@ -1,0 +1,27 @@
+{
+  "name": "uai",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "uai": "dist/cli.js"
+  },
+  "scripts": {
+    "build": "node ./node_modules/typescript/bin/tsc -p tsconfig.server.json && node ./node_modules/typescript/bin/tsc -p tsconfig.browser.json && node scripts/copy-assets.mjs",
+    "test": "node ./node_modules/vitest/vitest.mjs run --coverage",
+    "test:e2e": "npm run build && node ./node_modules/@playwright/test/cli.js test"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.17.5",
+    "ws": "^8.18.3",
+    "zod": "^4.1.5"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.55.0",
+    "@types/node": "^22.10.2",
+    "@types/ws": "^8.18.1",
+    "@vitest/coverage-v8": "^3.2.4",
+    "typescript": "^5.9.2",
+    "vitest": "^3.2.4"
+  }
+}

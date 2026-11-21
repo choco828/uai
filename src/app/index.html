@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>UAI</title>
+  <link rel="stylesheet" href="/app/app.css">
+</head>
+<body>
+  <header id="toolbar" class="toolbar">
+    <select id="device" aria-label="端末"></select>
+    <button id="sync-toggle" aria-pressed="true">同期 ON</button>
+    <label class="rate-control">倍速 <input id="rate" type="range" min="0" max="1000" value="500"><output id="rate-output">1.00×</output></label>
+    <button id="pause">一時停止</button>
+    <button id="step" disabled>コマ送り</button>
+    <label class="seek-control">シーク <input id="seek" type="range" min="0" max="1000" value="0" disabled></label>
+    <button id="snapshot">スナップショット</button>
+    <button id="adopt" class="primary">採用</button>
+    <button id="reject">却下</button>
+    <button id="select-mode" aria-pressed="false">範囲指定</button>
+    <button id="fix">修正を依頼</button>
+    <button id="toggle-instructions">指示 (0)</button>
+  </header>
+  <main id="panes" class="panes">
+    <section class="pane" data-pane="before">
+      <h2 id="before-title">変更前(スナップショットなし: 現在と同じ)</h2>
+      <div class="viewport"><div class="phone"><iframe id="before-frame" title="変更前" src="/pane/before/index.html"></iframe><div class="safe-safe top"></div><div class="safe-safe bottom"></div></div></div>
+    </section>
+    <section class="pane" data-pane="after">
+      <h2 id="after-title">変更後(現在)</h2>
+      <div class="viewport"><div class="phone"><iframe id="after-frame" title="変更後" src="/pane/after/index.html"></iframe><div class="safe-safe top"></div><div class="safe-safe bottom"></div></div></div>
+    </section>
+  </main>
+  <aside id="instructions-panel" class="instructions-panel" hidden></aside>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <script type="module" src="/browser/shell/main.js"></script>
+</body>
+</html>

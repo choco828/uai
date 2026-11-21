@@ -1,0 +1,131 @@
+import { test, expect } from "@playwright/test";
+import { readFile, writeFile, rm, mkdir } from "node:fs/promises";
+import { join } from "node:path";
+
+function root(): string {
+  return process.env.UAI_E2E_ROOT as string;
+}
+
+async function resetMock(): Promise<void> {
+  await mkdir(join(root(), ".uai", "prototype"), { recursive: true });
+  await writeFile(join(root(), ".uai", "prototype", "index.html"), `<!doctype html><html lang="ja"><head><meta charset="utf-8"><link rel="stylesheet" href="app.css"></head><body><main><button id="open-settings" data-uai-id="home.settings-link">設定へ</button><button id="panel-button" data-uai-id="home.panel-button">パネルを開く</button><section id="panel" class="panel" data-uai-id="home.panel">パネル</section></main><style>@keyframes uai-test{from{opacity:.5}to{opacity:1}}body{animation:uai-test 10s ease infinite}.panel{max-height:0;overflow:hidden;transition:max-height 300ms ease}.panel.open{max-height:200px}</style><script>document.querySelector("#panel-button").onclick=()=>document.querySelector("#panel").classList.toggle("open");document.querySelector("#open-settings").onclick=()=>location.href="settings.html"</script></body></html>`);
+  await writeFile(join(root(), ".uai", "prototype", "settings.html"), "<html lang=\"ja\"><head><meta charset=\"utf-8\"></head><body><h1>設定画面</h1></body></html>");
+  await writeFile(join(root(), ".uai", "prototype", "app.css"), `body{margin:0;font-family:sans-serif}main{padding:16px}header{height:64px}button{padding:12px}#panel{max-height:0;overflow:hidden;transition:max-height 300ms ease}.panel.open{max-height:200px}`);
+  await writeFile(join(root(), ".uai", "state.json"), JSON.stringify({ activeSnapshot: null }));
+  await rm(join(root(), ".uai", "snapshots"), { recursive: true, force: true });
+}
+
+// prototype の書き換えによるサーバーの自動更新(監視の間隔 + デバウンス)が落ち着くのを待ってから始める
+const SETTLE_MS = 800;
+test.beforeEach(async () => {
+  await resetMock();
+  await new Promise((resolveSettle) => setTimeout(resolveSettle, SETTLE_MS));
+});
+
+test("同期・遷移・対応なし・倍率・一時停止", async ({ page }) => {
+  await page.goto(process.env.UAI_E2E_URL as string);
+  expect(await page.evaluate(() => fetch("/browser/runtime/runtime.js").then((response) => response.status))).toBe(200);
+  expect(await page.evaluate(() => fetch("/shared/protocol.js").then((response) => response.status))).toBe(200);
+  const after = page.frameLocator("#after-frame");
+  const before = page.frameLocator("#before-frame");
+  await after.locator('[data-uai-id="home.panel-button"]').click();
+  await expect(before.locator('[data-uai-id="home.panel"]')).toHaveClass(/open/);
+  await page.waitForTimeout(2000);
+  await expect(after.locator('[data-uai-id="home.panel"]')).toHaveClass(/open/);
+  await expect(before.locator('[data-uai-id="home.panel"]')).toHaveClass(/open/);
+  await after.locator('[data-uai-id="home.settings-link"]').click();
+  await expect(before.getByText("設定画面")).toBeVisible();
+
+  await page.goto(process.env.UAI_E2E_URL as string);
+  await page.locator("#snapshot").click();
+  await page.waitForTimeout(1000);
+  await writeFile(join(root(), ".uai", "prototype", "index.html"), `<!doctype html><html lang="ja"><head><meta charset="utf-8\"></head><body><button data-uai-id="only-after">afterのみ</button></body></html>`);
+  await page.waitForTimeout(2000);
+  await page.frameLocator("#after-frame").locator('[data-uai-id="only-after"]').click();
+  await expect(page.frameLocator("#before-frame").getByText("対応なし").first()).toBeVisible({ timeout: 2000 });
+
+  await resetMock();
+  await page.reload();
+  await expect(page.frameLocator("#after-frame").locator('[data-uai-id="home.panel-button"]')).toBeVisible();
+  await page.locator("#rate").fill("368");
+  await expect(page.locator("#rate-output")).toContainText("×");
+  await page.frameLocator("#after-frame").locator('[data-uai-id="home.panel-button"]').click();
+  await expect.poll(async () => page.frameLocator("#after-frame").locator("body").evaluate(() => document.getAnimations()[0]?.playbackRate).catch(() => undefined)).toBe(0.25);
+  await expect.poll(async () => page.frameLocator("#before-frame").locator("body").evaluate(() => document.getAnimations()[0]?.playbackRate).catch(() => undefined)).toBe(0.25);
+
+  await page.locator("#pause").click();
+  await page.frameLocator("#after-frame").locator('[data-uai-id="home.panel-button"]').click();
+  await expect.poll(async () => page.frameLocator("#after-frame").locator("body").evaluate(() => document.getAnimations().every((animation) => animation.playState === "paused"))).toBe(true);
+  await expect.poll(async () => Number(await page.locator("#seek").getAttribute("max"))).toBeGreaterThanOrEqual(300);
+  await page.locator("#step").click();
+  await expect.poll(async () => page.frameLocator("#after-frame").locator("body").evaluate(() => document.getAnimations()[0]?.currentTime)).not.toBe(0);
+});
+
+test("遷移して戻っても倍率が保たれる", async ({ page }) => {
+  await page.goto(process.env.UAI_E2E_URL as string);
+  const after = page.frameLocator("#after-frame");
+  await page.locator("#rate").fill("368");
+  await after.locator('[data-uai-id="home.settings-link"]').click();
+  await expect(after.getByText("設定画面")).toBeVisible();
+  await page.frameLocator("#after-frame").locator("body").evaluate(() => { location.href = "index.html"; });
+  await expect(after.locator('[data-uai-id="home.panel-button"]')).toBeVisible();
+  await after.locator('[data-uai-id="home.panel-button"]').click();
+  await expect.poll(async () => after.locator("body").evaluate(() => document.getAnimations()[0]?.playbackRate)).toBe(0.25);
+});
+
+test("一時停止中のコマ送りで currentTime が進む", async ({ page }) => {
+  await page.goto(process.env.UAI_E2E_URL as string);
+  const after = page.frameLocator("#after-frame");
+  await expect(after.locator('[data-uai-id="home.panel-button"]')).toBeVisible();
+  await page.locator("#pause").click();
+  await after.locator('[data-uai-id="home.panel-button"]').click();
+  await expect.poll(async () => after.locator("body").evaluate(() => document.getAnimations().length)).toBeGreaterThan(0);
+  const readTime = () => after.locator("body").evaluate(() => Number(document.getAnimations()[0]?.currentTime ?? -1));
+  const beforeStep = await readTime();
+  await page.locator("#step").click();
+  await expect.poll(readTime).toBeGreaterThan(beforeStep);
+});
+
+test("却下のあとも prototype の変更が自動反映される", async ({ page }) => {
+  await page.goto(process.env.UAI_E2E_URL as string);
+  await page.locator("#snapshot").click();
+  await expect(page.locator("#toast")).toContainText("スナップショットを作成しました");
+  await writeFile(join(root(), ".uai", "prototype", "index.html"), "<html lang=\"ja\"><body><h1>一回目</h1></body></html>");
+  await expect(page.frameLocator("#after-frame").getByText("一回目")).toBeVisible({ timeout: 5000 });
+  await page.locator("#reject").click();
+  await page.locator("#reject").click();
+  await expect(page.frameLocator("#after-frame").getByText("パネルを開く")).toBeVisible({ timeout: 5000 });
+  await writeFile(join(root(), ".uai", "prototype", "index.html"), "<html lang=\"ja\"><body><h1>二回目</h1></body></html>");
+  await expect(page.frameLocator("#after-frame").getByText("二回目")).toBeVisible({ timeout: 5000 });
+});
+
+test("端末切り替え", async ({ page }) => {
+  await page.goto(process.env.UAI_E2E_URL as string);
+  await page.locator("#device").selectOption("game-landscape");
+  await expect(page.locator("#after-frame")).toHaveAttribute("width", "640");
+  await expect(page.locator("#after-frame")).toHaveAttribute("height", "360");
+  await expect(page.locator("#before-frame")).toHaveAttribute("width", "640");
+  await expect(page.locator("#before-frame")).toHaveAttribute("height", "360");
+});
+
+test("スナップショット・却下・採用", async ({ page }) => {
+  await page.goto(process.env.UAI_E2E_URL as string);
+  await page.locator("#snapshot").click();
+  await expect(page.locator("#toast")).toContainText("スナップショットを作成しました");
+  await writeFile(join(root(), ".uai", "prototype", "index.html"), "<html lang=\"ja\"><body><h1>変更済み</h1></body></html>");
+  await page.waitForTimeout(2000);
+  await expect(page.frameLocator("#after-frame").getByText("変更済み")).toBeVisible();
+  await expect(page.frameLocator("#before-frame").getByText("変更済み")).toHaveCount(0);
+
+  await page.locator("#reject").click();
+  await page.locator("#reject").click();
+  await expect(page.frameLocator("#after-frame").getByText("パネルを開く")).toBeVisible({ timeout: 3000 });
+
+  await writeFile(join(root(), ".uai", "prototype", "index.html"), "<html lang=\"ja\"><body><h1>採用後の状態</h1></body></html>");
+  await page.waitForTimeout(2000);
+  await page.locator("#adopt").click();
+  await expect(page.locator("#toast")).toContainText("採用しました");
+  const queue = JSON.parse(await readFile(join(root(), ".uai", "port-queue.json"), "utf8"));
+  expect(queue).toHaveLength(1);
+  await expect(page.frameLocator("#before-frame").getByText("採用後の状態")).toBeVisible();
+});
