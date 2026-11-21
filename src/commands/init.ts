@@ -96,7 +96,14 @@ UI の変更を「UAI 経由で」と頼まれたら、まず \`uai_snapshot\` �
 3. 各指示を \`in_progress\` にする。
 4. \`elements[].id\` / \`target\` を手掛かりに \`.uai/prototype/\` を編集する。
 5. 終わった指示を \`done\` にする。
-6. \`uai_open\` で人に確認してもらう。`;
+6. \`uai_open\` で人に確認してもらう。
+
+## 仮の変更(edit)の読み方
+- bucket / token: \`tokens.css\` の指定された変数を書き換える。
+- bucket / element: 指定要素のスタイルを変更する。
+- reorder / reparent: HTML 内の要素の順番と親子関係を変更する。
+- offset: margin をずらす。移植先が Unity の場合はアンカーのオフセットを調整する。
+- 移植先の約束事は \`.uai/prototype/UAI_CONVENTIONS.md\` に従う。`;
 }
 
 async function updateMcpConfig(root: string, cliPath: string): Promise<void> {

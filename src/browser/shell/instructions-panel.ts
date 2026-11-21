@@ -7,7 +7,7 @@ export class InstructionsPanel {
   private draft: { pane: "before" | "after"; path: string; rect: [number, number, number, number]; elements: ElementInfo[] } | null = null;
   private open = false;
 
-  constructor(private readonly toast: (message: string) => void) {
+  constructor(private readonly toast: (message: string) => void, private readonly onDeleteDraft?: () => void) {
     this.renderShell();
     document.querySelector("#toggle-instructions")?.addEventListener("click", () => this.toggle());
     this.refresh();
@@ -190,6 +190,7 @@ export class InstructionsPanel {
       const response = await fetch(`/api/instructions/${encodeURIComponent(id)}`, { method: "DELETE" });
       if (!response.ok) throw new Error();
       await this.refresh();
+      this.onDeleteDraft?.();
     } catch {
       this.toast("指示を削除できませんでした");
     }

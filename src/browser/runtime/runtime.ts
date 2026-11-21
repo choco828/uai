@@ -2,6 +2,9 @@ import type { PaneName, SyncEvent, UaiMessage } from "../../shared/protocol.js";
 import { isUaiMessage } from "../../shared/protocol.js";
 import { toScrollRatio, fromScrollRatio } from "../../shared/sync.js";
 import { enterSelectMode, exitSelectMode, isSelecting, highlight, clearHighlight } from "./selection.js";
+import { enterBucketMode, exitBucketMode, isBucketMode, setBucketConfig, reportTokens, applyEdit as applyBucketEdit } from "./bucket.js";
+import { enterMoveMode, exitMoveMode, isMoveMode, applyEdit as applyMoveEdit } from "./move.js";
+import type { Edit } from "../../shared/edits.js";
 
 const paneElement = Array.from(document.scripts).find((script) => script.dataset.uaiPane) as HTMLScriptElement | undefined;
 const pane = paneElement?.dataset.uaiPane as PaneName | undefined;
@@ -19,6 +22,7 @@ if (pane) {
 
   function reportReady(): void {
     send({ source: "uai", type: "ready", pane: currentPane, path: getPanePath() });
+    if (currentPane === "after") reportTokens(currentPane);
   }
 
   function getPanePath(): string {
@@ -28,7 +32,7 @@ if (pane) {
   }
 
   function emit(event: SyncEvent): void {
-    if (!replaying && !isSelecting()) send({ source: "uai", type: "event", pane: currentPane, event });
+    if (!replaying && !isSelecting() && !isBucketMode() && !isMoveMode()) send({ source: "uai", type: "event", pane: currentPane, event });
   }
 
   function coordinateFor(target: Element): { rx: number; ry: number } | undefined {
@@ -238,7 +242,21 @@ if (pane) {
       document.documentElement.style.setProperty("--uai-safe-bottom", `${bottom}px`);
       document.documentElement.style.setProperty("--uai-safe-left", `${left}px`);
     }
-    if (data.type === "setMode") data.mode === "select" ? enterSelectMode(currentPane) : exitSelectMode();
+    if (data.type === "setMode") {
+      exitSelectMode();
+      exitBucketMode();
+      exitMoveMode();
+      if (data.mode === "select") enterSelectMode(currentPane);
+      if (data.mode === "bucket") enterBucketMode(currentPane);
+      if (data.mode === "move") enterMoveMode(currentPane);
+    }
+    if (data.type === "bucketConfig") setBucketConfig({ color: data.color, property: data.property, scope: data.scope, eyedropper: data.eyedropper });
+    if (data.type === "applyEdits") {
+      for (const edit of data.edits as Edit[]) {
+        applyBucketEdit(edit);
+        applyMoveEdit(edit);
+      }
+    }
     if (data.type === "highlight") highlight(data.ids);
     if (data.type === "clearHighlight") clearHighlight();
     if (data.type === "notFound") showNotFound();

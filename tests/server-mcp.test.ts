@@ -53,6 +53,18 @@ describe("サーバー統合", () => {
       expect((await openProject(root, true)).url).toBe(base + "/");
       expect((await mcpSnapshot(root)).name).toBeTruthy();
       expect((await fetch(`${base}/api/instructions`)).ok).toBe(true);
+      const validEdit = await fetch(`${base}/api/instructions`, {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ comment: "", pane: "after", screen: "index.html", device: "pixel8", rect: [0, 0, 10, 10], elements: [],
+          edit: { kind: "bucket", scope: "element", id: "home.panel", property: "background-color", from: "rgb(0, 0, 0)", to: "#ff0000" } })
+      });
+      expect(validEdit.status).toBe(201);
+      const invalidEdit = await fetch(`${base}/api/instructions`, {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ comment: "", pane: "after", screen: "index.html", device: "pixel8", rect: [0, 0, 10, 10], elements: [],
+          edit: { kind: "bucket", scope: "element", id: "home.panel", property: "invalid", from: "rgb(0, 0, 0)", to: "#ff0000" } })
+      });
+      expect(invalidEdit.status).toBe(400);
       expect((await fetch(`${base}/api/adopt`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" })).ok).toBe(true);
       expect((await fetch(`${base}/api/adopt`, { method: "POST", headers: { "content-type": "application/json" }, body: "{" })).status).toBe(500);
     } finally {

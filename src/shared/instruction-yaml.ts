@@ -12,6 +12,9 @@ export function instructionToYaml(ins: Instruction): string {
     `pane: ${quote(ins.pane)}`,
     `rect: [${ins.rect.join(", ")}]`
   ];
+  if (ins.edit) {
+    lines.push(`edit: ${JSON.stringify(ins.edit)}`);
+  }
   if (ins.elements.length) {
     lines.push("elements:");
     for (const element of ins.elements) {

@@ -1,4 +1,5 @@
 import type { ElementInfo } from "./describe.js";
+import type { Edit } from "./edits.js";
 
 export type PaneName = "before" | "after";
 
@@ -27,7 +28,12 @@ export type UaiMessage =
   | { source: "uai"; type: "step"; pane: PaneName }
   | { source: "uai"; type: "seek"; pane: PaneName; ms: number }
   | { source: "uai"; type: "setDevice"; pane: PaneName; safeArea: { top: number; right: number; bottom: number; left: number } }
-  | { source: "uai"; type: "setMode"; pane: PaneName; mode: "normal" | "select" }
+  | { source: "uai"; type: "setMode"; pane: PaneName; mode: "normal" | "select" | "bucket" | "move" }
+  | { source: "uai"; type: "bucketConfig"; pane: PaneName; color: string; property: "background-color" | "color" | "border-color"; scope: "element" | "token"; eyedropper: boolean }
+  | { source: "uai"; type: "tokens"; pane: PaneName; tokens: Array<{ name: string; value: string }> }
+  | { source: "uai"; type: "edit"; pane: PaneName; edit: Edit; elements: ElementInfo[] }
+  | { source: "uai"; type: "eyedrop"; pane: PaneName; color: string }
+  | { source: "uai"; type: "applyEdits"; pane: PaneName; edits: Edit[] }
   | { source: "uai"; type: "highlight"; pane: PaneName; ids: string[] }
   | { source: "uai"; type: "clearHighlight"; pane: PaneName }
   | { source: "uai"; type: "selection"; pane: PaneName; path: string; rect: [number, number, number, number]; elements: ElementInfo[] }
