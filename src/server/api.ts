@@ -10,8 +10,10 @@ import { readInstructions, createInstruction, updateInstruction, deleteInstructi
 import { z } from "zod";
 import { EditSchema } from "../core/instructions.js";
 import { handleEvaluationApi } from "./api-eval.js";
+import { handlePortingApi } from "../core/porting/http.js";
 
 export async function handleApi(request: IncomingMessage, response: ServerResponse, root: string, url: URL, broadcast: (message: object) => void): Promise<boolean> {
+  if (await handlePortingApi(request, response, root, url, broadcast)) return true;
   if (await handleEvaluationApi(request, response, root, url, broadcast)) return true;
   if (url.pathname === "/api/health" && request.method === "GET") return json(response, 200, { ok: true });
   if (url.pathname === "/api/state" && request.method === "GET") {
@@ -42,6 +44,8 @@ export async function handleApi(request: IncomingMessage, response: ServerRespon
       broadcast({ type: "reload", pane: "before" });
       broadcast({ type: "reload", pane: "after" });
       broadcast({ type: "state" });
+      broadcast({ type: "portQueue" });
+      broadcast({ type: "instructions" });
       return json(response, 200, result);
     } catch (cause) { return jsonError(response, cause); }
   }
@@ -51,6 +55,7 @@ export async function handleApi(request: IncomingMessage, response: ServerRespon
       broadcast({ type: "reload", pane: "before" });
       broadcast({ type: "reload", pane: "after" });
       broadcast({ type: "state" });
+      broadcast({ type: "instructions" });
       return json(response, 200, { ok: true });
     } catch (cause) { return jsonError(response, cause); }
   }

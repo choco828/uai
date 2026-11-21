@@ -88,7 +88,7 @@ UI の変更を「UAI 経由で」と頼まれたら、まず \`uai_snapshot\` �
 
 - モックの約束事は \`.uai/prototype/UAI_CONVENTIONS.md\` を確認してください。
 - 採用されたら実アプリへ移植してください。
-- MCPツール一覧: \`uai_open\`、\`uai_status\`、\`uai_snapshot\`、\`uai_get_instructions\`、\`uai_set_instruction_status\`、\`uai_port_queue\`
+- MCPツール一覧: \`uai_open\`、\`uai_status\`、\`uai_snapshot\`、\`uai_get_instructions\`、\`uai_set_instruction_status\`、\`uai_port_queue\`、\`uai_port_diff\`、\`uai_mark_ported\`、\`uai_verify_mapping\`、\`uai_compare_real\`
 
 ## 人から「UAI の指示を反映して」と言われたら
 1. 編集の前に \`uai_snapshot\` を呼ぶ（変更前と比べるため）。
@@ -104,6 +104,14 @@ UI の変更を「UAI 経由で」と頼まれたら、まず \`uai_snapshot\` �
 - reorder / reparent: HTML 内の要素の順番と親子関係を変更する。
 - offset: margin をずらす。移植先が Unity の場合はアンカーのオフセットを調整する。
 - 移植先の約束事は \`.uai/prototype/UAI_CONVENTIONS.md\` に従う。
+
+## 採用内容を実アプリへ移植する手順
+1. uai_port_queue で未移植の採用を確認する。
+2. uai_port_diff で変更内容を見る。
+3. uai_verify_mapping で対応表を確認する。missing があれば data-uai-target を直すか、人に確認する。
+4. UAI_CONVENTIONS.md に従って実アプリへ移植する。
+5. 実アプリの画面を uai_compare_real で比べる。Android は source=android、Unity はエディターで保存した画像を source=image、Web は source=url を使う。
+6. 差がなくなったら uai_mark_ported を呼ぶ。
 
 ## AI による評価
 - UI を変えたら \`uai_evaluate\`(段階 0)で、変更前と比べて問題が増えていないか確認する。

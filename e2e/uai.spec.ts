@@ -12,6 +12,7 @@ async function resetMock(): Promise<void> {
   await writeFile(join(root(), ".uai", "prototype", "settings.html"), "<html lang=\"ja\"><head><meta charset=\"utf-8\"></head><body><h1>設定画面</h1></body></html>");
   await writeFile(join(root(), ".uai", "prototype", "app.css"), `body{margin:0;font-family:sans-serif}main{padding:16px}header{height:64px}button{padding:12px}#panel{max-height:0;overflow:hidden;transition:max-height 300ms ease}.panel.open{max-height:200px}`);
   await writeFile(join(root(), ".uai", "state.json"), JSON.stringify({ activeSnapshot: null }));
+  await writeFile(join(root(), ".uai", "port-queue.json"), "[]\n");
   await rm(join(root(), ".uai", "snapshots"), { recursive: true, force: true });
 }
 

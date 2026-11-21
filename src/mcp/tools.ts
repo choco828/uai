@@ -1,13 +1,13 @@
-import { findProjectRoot, getPaths } from "../core/paths.js";
+import { findProjectRoot } from "../core/paths.js";
 import { openProject } from "../commands/open.js";
 import { isRuntimeAlive, readRuntime } from "../core/runtime-file.js";
 import { createSnapshot } from "../core/snapshots.js";
 import { readInstructions, setInstructionStatus, InstructionStatus } from "../core/instructions.js";
-import { readFile } from "node:fs/promises";
 import { readState } from "../core/state.js";
 import { loadConfig } from "../core/config.js";
 import { listSnapshots } from "../core/snapshots.js";
 import { instructionsToYaml } from "../shared/instruction-yaml.js";
+import { mcpPortQueue as listPortQueue } from "../core/porting/mcp-tools.js";
 
 export interface ToolResult<T> { ok: true; value: T }
 
@@ -79,12 +79,4 @@ export async function mcpSetInstructionStatus(cwd: string, id: string, status: I
   return setInstructionStatus(root, id, status);
 }
 
-export async function mcpPortQueue(cwd = process.cwd()) {
-  const root = findProjectRoot(cwd);
-  if (!root) throw new Error("uai init を先に実行してください");
-  try { return JSON.parse(await readFile(getPaths(root).portQueue, "utf8")); }
-  catch (cause) {
-    if ((cause as NodeJS.ErrnoException).code === "ENOENT") return [];
-    throw new Error(`移植キューを読み込めませんでした: ${cause instanceof Error ? cause.message : String(cause)}`);
-  }
-}
+export async function mcpPortQueue(cwd = process.cwd(), all = false) { return listPortQueue(cwd, all); }

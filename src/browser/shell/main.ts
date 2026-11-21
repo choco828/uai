@@ -9,6 +9,7 @@ import { ToolModeController } from "./tool-mode.js";
 import { EditRelay } from "./edit-relay.js";
 import { ReportPanel } from "./report-panel.js";
 import { Recorder } from "./recorder.js";
+import { PortBadge } from "./port-badge.js";
 
 interface StateApi {
   target: string;
@@ -52,6 +53,7 @@ const editRelay = new EditRelay(sendTo, showToast);
 const instructionsPanel = new InstructionsPanel(showToast, () => panes.reload("after"));
 const selectMode = new ToolModeController(instructionsPanel, sendTo);
 const recorder = new Recorder(showToast);
+const portBadge = new PortBadge(showToast);
 document.querySelector("#fix")?.addEventListener("click", () => { void instructionsPanel.sendDrafts(true); });
 
 async function refreshState(): Promise<void> {
@@ -159,6 +161,7 @@ socket.addEventListener("message", (event) => {
     const message = JSON.parse(event.data) as { type: string; pane?: "before" | "after" };
     if (message.type === "reload" && message.pane) panes.reload(message.pane);
     if (message.type === "state") void refreshState();
+    if (message.type === "state" || message.type === "portQueue") void portBadge.refresh();
     if (message.type === "instructions") {
       void instructionsPanel.refresh();
     }

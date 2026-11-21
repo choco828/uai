@@ -10,6 +10,8 @@ import {
   mcpPortQueue
 } from "../mcp/tools.js";
 import { mcpEvaluate, mcpGetReport, mcpListScenarios, mcpSaveScenario } from "../mcp/eval-tools.js";
+import { mcpCompareReal, mcpMarkPorted, mcpPortDiff, mcpVerifyMapping } from "../core/porting/mcp-tools.js";
+import type { RealCompareInput } from "../core/porting/types.js";
 
 export async function runMcp(cwd: string = process.cwd()): Promise<void> {
   const server = new McpServer({ name: "uai", version: "0.1.0" });
@@ -30,7 +32,30 @@ export async function runMcp(cwd: string = process.cwd()): Promise<void> {
       status: z.enum(["pending", "in_progress", "done", "adopted", "rejected"])
     }
   }, async (args) => textResult(await mcpSetInstructionStatus(cwd, args.id, args.status)));
-  server.registerTool("uai_port_queue", { description: "移植キューを取得する" }, async () => textResult(await mcpPortQueue(cwd)));
+  server.registerTool("uai_port_queue", {
+    description: "未移植の採用項目と差分の先頭 200 行を取得する",
+    inputSchema: { all: z.boolean().optional() }
+  }, async (args) => textResult(await mcpPortQueue(cwd, args.all ?? false)));
+  server.registerTool("uai_port_diff", {
+    description: "採用項目の移植差分全文を取得する",
+    inputSchema: { id: z.string().min(1) }
+  }, async (args) => ({ content: [{ type: "text" as const, text: await mcpPortDiff(cwd, args.id) }], isError: false }));
+  server.registerTool("uai_mark_ported", {
+    description: "移植が完了した項目を移植済みにする",
+    inputSchema: { id: z.string().min(1), note: z.string().optional() }
+  }, async (args) => textResult(await mcpMarkPorted(cwd, args.id, args.note)));
+  server.registerTool("uai_verify_mapping", { description: "data-uai-target と実アプリの対応表を検証する" }, async () => ({ content: [{ type: "text" as const, text: await mcpVerifyMapping(cwd) }], isError: false }));
+  server.registerTool("uai_compare_real", {
+    description: "モックと実機または実アプリの画面を比較する。画像が必要なときは段階 1 を指定する",
+    inputSchema: {
+      screen: z.string().min(1), source: z.enum(["android", "image", "url"]), imagePath: z.string().optional(), url: z.string().optional(),
+      device: z.string().optional(), crop: z.object({ top: z.number().nonnegative().optional(), bottom: z.number().nonnegative().optional() }).optional(),
+      level: z.union([z.literal(0), z.literal(1), z.literal(2)]).optional()
+    }
+  }, async (args) => {
+    const { level = 0, ...input } = args;
+    return mcpCompareReal(cwd, input as RealCompareInput, level);
+  });
   server.registerTool("uai_list_scenarios", { description: "保存済みの評価シナリオ一覧を取得する" }, async () => textResult(await mcpListScenarios(cwd)));
   server.registerTool("uai_save_scenario", {
     description: "評価シナリオを YAML で検証して保存する",

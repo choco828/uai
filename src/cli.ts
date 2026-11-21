@@ -5,6 +5,7 @@ import { serveCommand } from "./commands/serve.js";
 import { runMcp } from "./commands/mcp.js";
 import { snapshotCommand } from "./commands/snapshot.js";
 import { info, error } from "./core/log.js";
+import { verifyCommand } from "./core/porting/cli.js";
 
 const args = process.argv.slice(2);
 const command = args[0];
@@ -17,6 +18,7 @@ async function main(): Promise<void> {
     info("  uai serve");
     info("  uai mcp");
     info("  uai snapshot");
+    info("  uai verify");
     return;
   }
   if (command === "init") {
@@ -35,6 +37,10 @@ async function main(): Promise<void> {
   }
   if (command === "snapshot") {
     await snapshotCommand();
+    return;
+  }
+  if (command === "verify") {
+    process.exitCode = await verifyCommand(process.cwd(), info);
     return;
   }
   if (command === "mcp") {
