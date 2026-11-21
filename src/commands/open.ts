@@ -18,7 +18,7 @@ export async function openProject(cwd: string = process.cwd(), noBrowser = false
   if (!noBrowser) {
     spawn("cmd", ["/c", "start", "", url], { detached: false, windowsHide: true, stdio: "ignore" });
   }
-  info(url);
+  if (!noBrowser) info(url);
   return { url };
 }
 
