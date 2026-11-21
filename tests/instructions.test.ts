@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { readInstructions, createInstruction, updateInstruction, deleteInstruction, sendDrafts, writeInstructions, setInstructionStatus } from "../src/core/instructions.js";
 import { instructionToYaml, instructionsToYaml } from "../src/shared/instruction-yaml.js";
 import type { Instruction } from "../src/core/instructions.js";
+import { EditSchema } from "../src/core/instructions.js";
 
 const roots: string[] = [];
 async function project(): Promise<string> {
@@ -67,5 +68,16 @@ describe("指示ストアとYAML", () => {
   it("要素の不要キーを省略する", () => {
     const yaml = instructionToYaml(instruction({ elements: [{ tag: "div", box: [0, 0, 1, 1], style: {} }] }));
     expect(yaml).not.toContain("    id:");
+  });
+  it("edit付きの指示を空コメントでも作りYAMLへ出力する", async () => {
+    const root = await project();
+    const edit = { kind: "bucket" as const, scope: "token" as const, token: "--primary", property: "background-color" as const, from: "rgb(0, 0, 0)", to: "#ff0000" };
+    expect(EditSchema.safeParse(edit).success).toBe(true);
+    const created = await createInstruction(root, {
+      comment: "", pane: "after", screen: "index.html", device: "pixel8", rect: [0, 0, 10, 10],
+      elements: [], edit
+    });
+    expect(created.comment).toContain("トークン");
+    expect(instructionToYaml(created)).toContain('edit: {"kind":"bucket"');
   });
 });

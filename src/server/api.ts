@@ -8,6 +8,7 @@ import { createSnapshot } from "../core/snapshots.js";
 import { adopt, reject } from "../core/adopt.js";
 import { readInstructions, createInstruction, updateInstruction, deleteInstruction, sendDrafts, InstructionStatus } from "../core/instructions.js";
 import { z } from "zod";
+import { EditSchema } from "../core/instructions.js";
 
 export async function handleApi(request: IncomingMessage, response: ServerResponse, root: string, url: URL, broadcast: (message: object) => void): Promise<boolean> {
   if (url.pathname === "/api/health" && request.method === "GET") return json(response, 200, { ok: true });
@@ -71,11 +72,12 @@ export async function handleApi(request: IncomingMessage, response: ServerRespon
           id: z.string().optional(), target: z.string().optional(), tag: z.string(),
           text: z.string().optional(), box: z.tuple([z.number(), z.number(), z.number(), z.number()]),
           style: z.record(z.string(), z.string())
-        }))
+        })),
+        edit: EditSchema.optional()
       });
       const parsed = schema.safeParse(body);
       if (!parsed.success) return json(response, 400, { ok: false, error: "指示の入力内容が正しくありません" });
-      if (!parsed.data.comment.trim()) return json(response, 400, { ok: false, error: "コメントを入力してください" });
+      if (!parsed.data.comment.trim() && !parsed.data.edit) return json(response, 400, { ok: false, error: "コメントを入力してください" });
       const state = await readState(root);
       const created = await createInstruction(root, { ...parsed.data, snapshot: state.activeSnapshot });
       broadcast({ type: "instructions" });

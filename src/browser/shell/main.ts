@@ -5,7 +5,8 @@ import { Toolbar } from "./toolbar.js";
 import { Panes } from "./panes.js";
 import { SyncRelay } from "./sync-relay.js";
 import { InstructionsPanel } from "./instructions-panel.js";
-import { SelectMode } from "./select-mode.js";
+import { ToolModeController } from "./tool-mode.js";
+import { EditRelay } from "./edit-relay.js";
 
 interface StateApi {
   target: string;
@@ -45,8 +46,9 @@ const toolbar = new Toolbar(
   reject
 );
 
-const instructionsPanel = new InstructionsPanel(showToast);
-const selectMode = new SelectMode(instructionsPanel, sendTo);
+const editRelay = new EditRelay(sendTo, showToast);
+const instructionsPanel = new InstructionsPanel(showToast, () => panes.reload("after"));
+const selectMode = new ToolModeController(instructionsPanel, sendTo);
 document.querySelector("#fix")?.addEventListener("click", () => { void instructionsPanel.sendDrafts(true); });
 
 async function refreshState(): Promise<void> {
@@ -134,9 +136,15 @@ window.addEventListener("message", (message: MessageEvent) => {
     }
     if (shellState.paused) sendTo(data.pane, { source: "uai", type: "pause", pane: data.pane });
     selectMode.restore(data.pane);
+    void editRelay.applyOnReady(data.pane, data.path);
   }
   if (data.type === "selection") selectMode.handleSelection(data.pane, data.path, data.rect, data.elements);
   if (data.type === "selectCancel") selectMode.handleCancel(data.pane);
+  if (data.type === "edit") {
+    const frame = document.querySelector(`#${data.pane}-frame`) as HTMLIFrameElement;
+    void editRelay.postEdit(data.pane, frame.dataset.currentPath || "index.html", data.edit, data.elements);
+    instructionsPanel.toggle(true);
+  }
   if (data.type === "animations") toolbar.setAnimationMax(data.maxMs);
   if (data.type === "notFound") sendTo(data.pane, { source: "uai", type: "notFound", pane: data.pane });
 });
@@ -147,7 +155,9 @@ socket.addEventListener("message", (event) => {
     const message = JSON.parse(event.data) as { type: string; pane?: "before" | "after" };
     if (message.type === "reload" && message.pane) panes.reload(message.pane);
     if (message.type === "state") void refreshState();
-    if (message.type === "instructions") void instructionsPanel.refresh();
+    if (message.type === "instructions") {
+      void instructionsPanel.refresh();
+    }
   } catch {
     showToast("サーバー通知を処理できませんでした");
   }

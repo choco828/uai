@@ -3,6 +3,9 @@ import { z } from "zod";
 import { getPaths } from "./paths.js";
 import type { ElementInfo } from "../shared/describe.js";
 import { error } from "./log.js";
+import type { Edit } from "../shared/edits.js";
+import { describeEdit } from "../shared/edits.js";
+import { z as zod } from "zod";
 
 export const InstructionStatus = z.enum(["draft", "pending", "in_progress", "done", "adopted", "rejected"]);
 export type InstructionStatus = z.infer<typeof InstructionStatus>;
@@ -16,6 +19,15 @@ export const ElementSchema = z.object({
   style: z.record(z.string(), z.string())
 });
 
+const ColorPropertySchema = z.enum(["background-color", "color", "border-color"]);
+export const EditSchema = zod.union([
+  zod.object({ kind: zod.literal("bucket"), scope: zod.literal("element"), id: zod.string(), property: ColorPropertySchema, from: zod.string(), to: zod.string() }),
+  zod.object({ kind: zod.literal("bucket"), scope: zod.literal("token"), token: zod.string(), property: ColorPropertySchema, from: zod.string(), to: zod.string(), id: zod.string().optional() }),
+  zod.object({ kind: zod.literal("reorder"), id: zod.string(), parentId: zod.string(), fromIndex: zod.number(), toIndex: zod.number() }),
+  zod.object({ kind: zod.literal("offset"), id: zod.string(), dx: zod.number(), dy: zod.number() }),
+  zod.object({ kind: zod.literal("reparent"), id: zod.string(), fromParentId: zod.string(), toParentId: zod.string(), index: zod.number() })
+]);
+
 export const InstructionSchema = z.object({
   id: z.string(),
   status: InstructionStatus,
@@ -26,6 +38,7 @@ export const InstructionSchema = z.object({
   rect: z.tuple([z.number(), z.number(), z.number(), z.number()]),
   elements: z.array(z.unknown()),
   snapshot: z.string().nullable(),
+  edit: EditSchema.optional(),
   createdAt: z.string(),
   updatedAt: z.string()
 });
@@ -40,6 +53,7 @@ export interface Instruction {
   rect: [number, number, number, number];
   elements: ElementInfo[];
   snapshot: string | null;
+  edit?: Edit;
   createdAt: string;
   updatedAt: string;
 }
@@ -52,6 +66,7 @@ export interface InstructionInput {
   rect: [number, number, number, number];
   elements: ElementInfo[];
   snapshot?: string | null;
+  edit?: Edit;
 }
 
 export async function readInstructions(root: string): Promise<Instruction[]> {
@@ -105,13 +120,14 @@ export async function createInstruction(root: string, input: InstructionInput): 
   const instruction: Instruction = {
     id: `ins-${Date.now().toString(36)}-${random}`,
     status: "draft",
-    comment: input.comment.trim(),
+    comment: input.comment.trim() || (input.edit ? describeEdit(input.edit) : ""),
     pane: input.pane,
     screen: input.screen,
     device: input.device,
     rect: input.rect,
     elements: input.elements,
     snapshot: input.snapshot ?? null,
+    edit: input.edit,
     createdAt: now,
     updatedAt: now
   };

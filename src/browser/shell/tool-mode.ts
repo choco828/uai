@@ -1,0 +1,65 @@
+import type { PaneName, UaiMessage } from "../../shared/protocol.js";
+import type { InstructionsPanel } from "./instructions-panel.js";
+import { BucketPalette } from "./bucket-palette.js";
+
+export type ToolMode = "normal" | "select" | "bucket" | "move";
+
+export class ToolModeController {
+  private mode: ToolMode = "normal";
+  private palette: BucketPalette;
+
+  constructor(private readonly panel: InstructionsPanel, private readonly sendTo: (pane: PaneName, message: UaiMessage) => void) {
+    this.palette = new BucketPalette(sendTo);
+    this.bind("select", "r");
+    this.bind("bucket", "b");
+    this.bind("move", "m");
+    document.addEventListener("keydown", (event) => {
+      if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLSelectElement) return;
+      if (event.key === "Escape") this.enter("normal");
+    });
+  }
+
+  isActive(): boolean { return this.mode !== "normal"; }
+
+  restore(pane: PaneName): void {
+    if (this.mode !== "normal") this.sendTo(pane, { source: "uai", type: "setMode", pane, mode: this.mode });
+  }
+
+  handleSelection(pane: PaneName, path: string, rect: [number, number, number, number], elements: import("../../shared/describe.js").ElementInfo[]): void {
+    this.panel.setSelection(pane, path, rect, elements);
+  }
+
+  handleCancel(pane: PaneName): void {
+    if (this.mode === "select") this.enter("normal");
+  }
+
+  private bind(mode: Exclude<ToolMode, "normal">, key: string): void {
+    document.querySelector(`#${mode}-mode`)?.addEventListener("click", () => this.enter(this.mode === mode ? "normal" : mode));
+    document.addEventListener("keydown", (event) => {
+      if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLSelectElement) return;
+      if (event.key.toLowerCase() === key) this.enter(this.mode === mode ? "normal" : mode);
+    });
+  }
+
+  private enter(next: ToolMode): void {
+    this.mode = next;
+    for (const mode of ["select", "bucket", "move"] as const) {
+      document.querySelector(`#${mode}-mode`)?.setAttribute("aria-pressed", String(mode === next));
+    }
+    this.palette.show(next === "bucket");
+    if (next === "bucket") this.sendPaletteConfig();
+    if (next === "normal") this.panel.cancelDraft();
+    this.sendTo("before", { source: "uai", type: "setMode", pane: "before", mode: next });
+    this.sendTo("after", { source: "uai", type: "setMode", pane: "after", mode: next });
+  }
+
+  private sendPaletteConfig(): void {
+    const color = (document.querySelector("#bucket-color") as HTMLInputElement).value;
+    const property = (document.querySelector("#bucket-property") as HTMLSelectElement).value as "background-color" | "color" | "border-color";
+    const scope = (document.querySelector("#bucket-scope") as HTMLSelectElement).value as "element" | "token";
+    const eyedropper = (document.querySelector("#bucket-eyedropper") as HTMLButtonElement).getAttribute("aria-pressed") === "true";
+    for (const pane of ["before", "after"] as const) {
+      this.sendTo(pane, { source: "uai", type: "bucketConfig", pane, color, property, scope, eyedropper });
+    }
+  }
+}
