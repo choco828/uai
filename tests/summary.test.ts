@@ -21,7 +21,7 @@ function sample(): Report {
 
 describe("評価要約", () => {
   it("短い予算で優先順に出し、残り件数を案内する", () => {
-    const text = summarize(sample(), 100);
+    const text = summarize(sample(), 130);
     expect(text).toContain("scenario: home");
     expect(text).toContain("missing:");
     expect(text).toContain("newIssues:");

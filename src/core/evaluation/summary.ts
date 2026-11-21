@@ -6,37 +6,29 @@ export function summarize(report: Report, budgetTokens: number): string {
   const output = [sections.shift()?.title || ""];
   const note = report.level >= 1 ? "段階 1 の変更箇所画像を利用できます。" : "段階 1 では変更箇所の画像を利用できます。";
   const budget = Math.max(1, budgetTokens - tokenEstimate(`\n${note}`));
-  let used = tokenEstimate(output.join("\n"));
   for (const section of sections) {
     if (!section.items.length) continue;
     const header = `${section.title}:`;
-    const headerCost = tokenEstimate(`${header}\n`);
-    if (used + headerCost > budget) break;
     const sectionStart = output.length;
+    if (tokenEstimate([...output, header, truncation(section.items.length)].join("\n")) > budget) break;
     output.push(header);
-    used += headerCost;
     let index = 0;
     while (index < section.items.length) {
       const line = `  - ${section.items[index]}`;
-      const cost = tokenEstimate(`${line}\n`);
       const remaining = section.items.length - index - 1;
-      const markerCost = remaining ? tokenEstimate(`  - …ほか ${remaining} 件(uai_get_report の detail で取得)\n`) : 0;
-      if (used + cost + markerCost > budget) break;
+      const next = remaining ? truncation(remaining) : "";
+      const candidate = next ? [...output, line, next] : [...output, line];
+      if (tokenEstimate(candidate.join("\n")) > budget) break;
       output.push(line);
-      used += cost;
       index += 1;
     }
     if (index < section.items.length) {
       let rest = section.items.length - index;
-      const line = `  - …ほか ${rest} 件(uai_get_report の detail で取得)`;
-      let lineCost = tokenEstimate(`${line}\n`);
-      while (used + lineCost > budget && output.length > sectionStart + 1) {
-        const removed = output.pop() || "";
-        used -= tokenEstimate(`${removed}\n`);
+      while (tokenEstimate([...output, truncation(rest)].join("\n")) > budget && output.length > sectionStart + 1) {
+        output.pop();
         rest += 1;
-        lineCost = tokenEstimate(`  - …ほか ${rest} 件(uai_get_report の detail で取得)\n`);
       }
-      if (used + lineCost <= budget) output.push(`  - …ほか ${rest} 件(uai_get_report の detail で取得)`);
+      if (tokenEstimate([...output, truncation(rest)].join("\n")) <= budget) output.push(truncation(rest));
       break;
     }
   }
@@ -45,6 +37,8 @@ export function summarize(report: Report, budgetTokens: number): string {
 }
 
 export function tokenEstimate(text: string): number { return Math.ceil(text.length / 2); }
+
+function truncation(count: number): string { return `  - …ほか ${count} 件(uai_get_report の detail で取得)`; }
 
 function buildSections(report: Report): Array<{ title: string; items: string[] }> {
   const captures = report.captures.map((capture) => `${capture.name}: 変化 ${countChanges(capture.diff)} 件、問題 +${capture.diff.newIssues.length}/-${capture.diff.resolvedIssues.length} 件`);

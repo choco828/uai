@@ -140,7 +140,7 @@ async function capture(report: Report, name: string, before: Page, after: Page, 
 
 async function selectCrops(report: Report, before: Page, after: Page, directory: string, maximum: number, level: number): Promise<void> {
   const withCrops = report.captures.filter((capture) => capture.images.cropBefore && capture.images.cropAfter);
-  const ranked = [...withCrops].sort((a, b) => changeCount(b.diff) - changeCount(a.diff)).slice(0, level >= 1 ? maximum : 0);
+  const ranked = [...withCrops].sort((a, b) => changeCount(b.diff) - changeCount(a.diff)).slice(0, maximum); // 段階 0 で評価しても、あとで uai_get_report の段階 1 で画像を出せるよう切り抜きは残す
   const keep = new Set(ranked.map((capture) => capture.name));
   await Promise.all(withCrops.filter((capture) => !keep.has(capture.name)).map(async (capture) => {
     await removeCrop(directory, capture.name);
