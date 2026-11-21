@@ -8,8 +8,10 @@ import { createSnapshot } from "../core/snapshots.js";
 import { adopt, reject } from "../core/adopt.js";
 import { readInstructions, createInstruction, updateInstruction, deleteInstruction, sendDrafts, InstructionStatus } from "../core/instructions.js";
 import { z } from "zod";
+import { handleEvaluationApi } from "./api-eval.js";
 
 export async function handleApi(request: IncomingMessage, response: ServerResponse, root: string, url: URL, broadcast: (message: object) => void): Promise<boolean> {
+  if (await handleEvaluationApi(request, response, root, url, broadcast)) return true;
   if (url.pathname === "/api/health" && request.method === "GET") return json(response, 200, { ok: true });
   if (url.pathname === "/api/state" && request.method === "GET") {
     try {

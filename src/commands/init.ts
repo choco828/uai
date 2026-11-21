@@ -26,7 +26,7 @@ export async function initProject(options: InitOptions = {}): Promise<string[]> 
     created.push(".uai/config.json（既存のためスキップ）");
   }
 
-  await writeIfMissing(root, join(root, ".uai", ".gitignore"), "snapshots/\nruntime.json\nstate.json\n", created);
+  await writeIfMissing(root, join(root, ".uai", ".gitignore"), "snapshots/\nreports/\nruntime.json\nstate.json\n", created);
   await writeIfMissing(root, join(root, ".uai", "prototype", "index.html"), homeHtml(), created);
   await writeIfMissing(root, join(root, ".uai", "prototype", "settings.html"), settingsHtml(), created);
   await writeIfMissing(root, join(root, ".uai", "prototype", "tokens.css"), tokensCss(), created);
@@ -96,7 +96,13 @@ UI の変更を「UAI 経由で」と頼まれたら、まず \`uai_snapshot\` �
 3. 各指示を \`in_progress\` にする。
 4. \`elements[].id\` / \`target\` を手掛かりに \`.uai/prototype/\` を編集する。
 5. 終わった指示を \`done\` にする。
-6. \`uai_open\` で人に確認してもらう。`;
+6. \`uai_open\` で人に確認してもらう。
+
+## AI による評価
+- UI を変えたら \`uai_evaluate\`(段階 0)で、変更前と比べて問題が増えていないか確認する。
+- 見た目の判断が必要なときだけ段階 1 にし、画像はサブエージェントに見せる。
+- 採用するかどうかは人が決めるので、レポートの要約をチャットで短く伝える。
+- シナリオが無ければ、\`uai_save_scenario\` で主要な操作の流れを作っておく。`;
 }
 
 async function updateMcpConfig(root: string, cliPath: string): Promise<void> {

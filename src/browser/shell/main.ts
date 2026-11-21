@@ -6,6 +6,8 @@ import { Panes } from "./panes.js";
 import { SyncRelay } from "./sync-relay.js";
 import { InstructionsPanel } from "./instructions-panel.js";
 import { SelectMode } from "./select-mode.js";
+import { ReportPanel } from "./report-panel.js";
+import { Recorder } from "./recorder.js";
 
 interface StateApi {
   target: string;
@@ -47,6 +49,7 @@ const toolbar = new Toolbar(
 
 const instructionsPanel = new InstructionsPanel(showToast);
 const selectMode = new SelectMode(instructionsPanel, sendTo);
+const recorder = new Recorder(showToast);
 document.querySelector("#fix")?.addEventListener("click", () => { void instructionsPanel.sendDrafts(true); });
 
 async function refreshState(): Promise<void> {
@@ -113,6 +116,7 @@ async function reject(): Promise<void> {
 window.addEventListener("message", (message: MessageEvent) => {
   if (!isUaiMessage(message.data)) return;
   const data = message.data;
+  recorder.observe(data);
   if (data.type === "navigated") {
     const frame = document.querySelector(`#${data.pane}-frame`) as HTMLIFrameElement;
     frame.dataset.currentPath = data.path;
@@ -161,3 +165,13 @@ window.addEventListener("resize", () => {
 });
 
 refreshState().catch((cause) => showToast(cause instanceof Error ? cause.message : "画面状態を取得できませんでした"));
+
+const reportPanel = new ReportPanel(showToast, () => instructionsPanel.toggle(false), (pane, message) => sendTo(pane, message));
+document.querySelector("#toggle-instructions")?.addEventListener("click", () => reportPanel.close());
+socket.addEventListener("message", (event) => {
+  try {
+    const message = JSON.parse(event.data) as { type?: string; id?: string };
+    if (message.type === "report" && message.id) void reportPanel.open(message.id);
+  } catch { showToast("評価通知を処理できませんでした"); }
+});
+window.addEventListener("uai-scenarios-changed", () => { void reportPanel.refreshScenarios(); });

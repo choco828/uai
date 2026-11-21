@@ -29,8 +29,6 @@ test("同期・遷移・対応なし・倍率・一時停止", async ({ page }) 
   const after = page.frameLocator("#after-frame");
   const before = page.frameLocator("#before-frame");
   await after.locator('[data-uai-id="home.panel-button"]').click();
-  await expect(before.locator('[data-uai-id="home.panel"]')).toHaveClass(/open/);
-  await page.waitForTimeout(2000);
   await expect(after.locator('[data-uai-id="home.panel"]')).toHaveClass(/open/);
   await expect(before.locator('[data-uai-id="home.panel"]')).toHaveClass(/open/);
   await after.locator('[data-uai-id="home.settings-link"]').click();
@@ -38,9 +36,9 @@ test("同期・遷移・対応なし・倍率・一時停止", async ({ page }) 
 
   await page.goto(process.env.UAI_E2E_URL as string);
   await page.locator("#snapshot").click();
-  await page.waitForTimeout(1000);
+  await expect.poll(async () => JSON.parse(await readFile(join(root(), ".uai", "state.json"), "utf8")).activeSnapshot).toBeTruthy();
   await writeFile(join(root(), ".uai", "prototype", "index.html"), `<!doctype html><html lang="ja"><head><meta charset="utf-8\"></head><body><button data-uai-id="only-after">afterのみ</button></body></html>`);
-  await page.waitForTimeout(2000);
+  await expect(page.frameLocator("#after-frame").locator('[data-uai-id="only-after"]')).toBeVisible();
   await page.frameLocator("#after-frame").locator('[data-uai-id="only-after"]').click();
   await expect(page.frameLocator("#before-frame").getByText("対応なし").first()).toBeVisible({ timeout: 2000 });
 
@@ -113,7 +111,6 @@ test("スナップショット・却下・採用", async ({ page }) => {
   await page.locator("#snapshot").click();
   await expect(page.locator("#toast")).toContainText("スナップショットを作成しました");
   await writeFile(join(root(), ".uai", "prototype", "index.html"), "<html lang=\"ja\"><body><h1>変更済み</h1></body></html>");
-  await page.waitForTimeout(2000);
   await expect(page.frameLocator("#after-frame").getByText("変更済み")).toBeVisible();
   await expect(page.frameLocator("#before-frame").getByText("変更済み")).toHaveCount(0);
 
@@ -122,7 +119,7 @@ test("スナップショット・却下・採用", async ({ page }) => {
   await expect(page.frameLocator("#after-frame").getByText("パネルを開く")).toBeVisible({ timeout: 3000 });
 
   await writeFile(join(root(), ".uai", "prototype", "index.html"), "<html lang=\"ja\"><body><h1>採用後の状態</h1></body></html>");
-  await page.waitForTimeout(2000);
+  await expect(page.frameLocator("#after-frame").getByText("採用後の状態")).toBeVisible();
   await page.locator("#adopt").click();
   await expect(page.locator("#toast")).toContainText("採用しました");
   const queue = JSON.parse(await readFile(join(root(), ".uai", "port-queue.json"), "utf8"));

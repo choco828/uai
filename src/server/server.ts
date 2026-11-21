@@ -25,7 +25,8 @@ export async function startServer(root: string): Promise<RunningServer> {
     const text = JSON.stringify(message);
     for (const client of clients) if (client.readyState === WebSocket.OPEN) client.send(text);
   };
-  const distRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+  const entryDirectory = dirname(fileURLToPath(import.meta.url));
+  const distRoot = import.meta.url.endsWith(".ts") ? resolve(entryDirectory, "../../dist") : resolve(entryDirectory, "..");
   const appRoot = resolve(distRoot, "app");
   const browserRoot = resolve(distRoot, "browser");
   const sharedRoot = resolve(distRoot, "shared");
@@ -102,15 +103,28 @@ async function routeStatic(request: IncomingMessage, response: ServerResponse, u
     return;
   }
   if (url.pathname.startsWith("/app/")) {
-    await serveStaticFile(response, appRoot, url.pathname.slice("/app/".length));
+    if (!await serveStaticFile(response, appRoot, url.pathname.slice("/app/".length))) notFound(response);
     return;
   }
   if (url.pathname.startsWith("/browser/")) {
-    await serveStaticFile(response, browserRoot, url.pathname.slice("/browser/".length));
+    if (!await serveStaticFile(response, browserRoot, url.pathname.slice("/browser/".length))) notFound(response);
     return;
   }
   if (url.pathname.startsWith("/shared/")) {
-    await serveStaticFile(response, sharedRoot, url.pathname.slice("/shared/".length));
+    if (!await serveStaticFile(response, sharedRoot, url.pathname.slice("/shared/".length))) notFound(response);
+    return;
+  }
+  const rawPath = request.url?.split("?")[0] || "";
+  if (rawPath.startsWith("/reports/")) {
+    const relative = rawPath.slice("/reports/".length);
+    const reportsRoot = resolve(paths.uai, "reports");
+    if (!isSafePath(reportsRoot, relative)) {
+      response.writeHead(403);
+      response.end("禁止されたパスです");
+      return;
+    }
+    const served = await serveStaticFile(response, reportsRoot, relative);
+    if (!served) { response.writeHead(404); response.end("ファイルが見つかりません"); }
     return;
   }
   if (url.pathname.startsWith("/pane/after/")) await servePane(response, paths.prototype, "after", url.pathname.slice("/pane/after/".length));
@@ -125,6 +139,11 @@ async function routeStatic(request: IncomingMessage, response: ServerResponse, u
     response.writeHead(404);
     response.end("見つかりません");
   }
+}
+
+function notFound(response: ServerResponse): void {
+  response.writeHead(404);
+  response.end("ファイルが見つかりません");
 }
 
 async function servePane(response: ServerResponse, paneRoot: string, pane: "before" | "after", relative: string): Promise<void> {

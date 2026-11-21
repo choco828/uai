@@ -11,3 +11,12 @@ body.instructions-open #panes{width:calc(100% - 360px)}
 .instruction-row-header{display:flex;align-items:center;gap:8px}.instruction-comment-text{flex:1}.instruction-screen{color:var(--uai-muted);font-size:12px}
 .status-badge{padding:2px 7px;border-radius:999px;font-size:12px}.status-draft{background:#6b7280}.status-pending{background:#c26a14}.status-in_progress{background:#2563eb}.status-done{background:#15803d}.status-adopted{background:#7e22ce}.status-rejected{background:#b91c1c}
 .instruction-yaml{white-space:pre-wrap;overflow:auto;max-height:220px;padding:8px;border-radius:6px;background:#0b0e14;font-family:Consolas,monospace;font-size:12px}
+
+.evaluation-controls,.record-controls{display:flex;align-items:center;gap:6px;flex:0 0 auto}
+.toolbar #scenario-select{max-width:160px}.toolbar #record-name{width:120px;height:34px;border:1px solid var(--uai-border);border-radius:7px;background:#10141d;color:var(--uai-text);padding:0 8px}
+.report-panel{position:fixed;right:0;top:64px;z-index:31;width:min(440px,90vw);height:calc(100vh - 64px);overflow:auto;padding:12px;background:var(--uai-panel);border-left:1px solid var(--uai-border)}
+body.report-open #panes{width:calc(100% - min(440px,90vw))}
+.report-header{display:flex;align-items:center;justify-content:space-between;gap:8px}.report-header h2{font-size:17px;margin:4px 0 10px}.report-header button{height:30px;border:1px solid var(--uai-border);border-radius:7px;background:#202737;color:var(--uai-text)}
+.report-capture{padding:8px 0;border-bottom:1px solid var(--uai-border)}.report-capture h3{margin:6px 0;font-size:15px}.report-capture h4{margin:5px 0;font-size:13px}
+.report-issues,.report-changes{display:flex;flex-direction:column;gap:4px;margin:8px 0;font-size:12px}.report-issue,.report-changes>div:not(h4){padding:5px 7px;border-radius:5px;overflow-wrap:anywhere}.issue-new .report-issue{background:#542521;color:#ffd4ce}.issue-resolved .report-issue{background:#174734;color:#c8f7e1}.report-change{color:var(--uai-muted)}
+.report-images{display:grid;grid-template-columns:1fr 1fr;gap:6px}.report-images figure{margin:0;min-width:0}.report-images figcaption{font-size:11px;color:var(--uai-muted);padding:4px}.report-images img{display:block;width:100%;max-height:240px;object-fit:contain;background:#090b10;border:1px solid var(--uai-border);border-radius:5px}.report-footer{font-size:12px;color:var(--uai-muted)}
