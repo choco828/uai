@@ -38,6 +38,10 @@ kbd{font:inherit;font-size:11px;line-height:1;padding:3px 5px;border-radius:4px;
 .shell{min-height:0;display:grid;grid-template-columns:48px minmax(0,1fr) 260px;grid-template-rows:minmax(0,1fr) var(--uai-bottom)}
 .tool-palette{grid-column:1;grid-row:1;display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 0;border-right:1px solid var(--uai-border);background:var(--uai-panel)}
 .tool-palette .icon-button{width:36px;height:36px}
+.palette-separator{width:24px;height:1px;margin:4px 0;background:var(--uai-border)}
+body[data-canvas-tool="pen"] .stage,body[data-canvas-tool="pen"] .stage *{cursor:crosshair}
+body[data-canvas-tool="eraser"] .stage,body[data-canvas-tool="eraser"] .stage *{cursor:cell}
+body[data-canvas-tool="note"] .stage,body[data-canvas-tool="note"] .stage *{cursor:copy}
 .stage{grid-column:2;grid-row:1;position:relative;min-width:0;overflow:hidden;background:var(--uai-canvas);background-image:radial-gradient(#ffffff10 1px,transparent 1px);background-size:24px 24px;touch-action:none}
 .stage.panning,.stage.panning *{cursor:grabbing!important}
 .dock{grid-column:3;grid-row:1;min-height:0;display:flex;flex-direction:column;border-left:1px solid var(--uai-border);background:var(--uai-panel)}

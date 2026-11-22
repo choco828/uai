@@ -71,8 +71,12 @@ const toolbar = new Toolbar(
 
 const editRelay = new EditRelay(sendTo, showToast, (pane) => canvas.getDevice(pane));
 const instructionsPanel: InstructionsPanel = new InstructionsPanel(showToast, () => canvas.reload("after"), (pane) => canvas.getDevice(pane));
-const toolMode: ToolModeController = new ToolModeController(instructionsPanel, sendTo, (pane) => canvas.enterIfNone(pane));
+const toolMode: ToolModeController = new ToolModeController(instructionsPanel, sendTo, (pane) => {
+  canvas.tools.set("pointer");
+  canvas.enterIfNone(pane);
+});
 canvas.onWindowExit(() => toolMode.reset());
+canvas.onCanvasToolSelected(() => toolMode.reset());
 const recorder = new Recorder(showToast, (pane) => canvas.getDevice(pane));
 const portBadge = new PortBadge(showToast);
 const debugWindows = new DebugWindows(sendTo, showToast);

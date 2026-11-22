@@ -8,6 +8,8 @@ import { showContextMenu } from "./popup.js";
 import { confirmAdopt, copyAfterToBefore, windowMenuItems } from "./window-actions.js";
 import { frameOf, WindowRenderer } from "./window-render.js";
 import { installMenubar } from "./menubar.js";
+import { CanvasTools } from "./canvas-tools.js";
+import { installExtras } from "./canvas-extras.js";
 
 interface StateApi { devices: DevicePreset[]; defaultDevice: string }
 
@@ -17,12 +19,18 @@ export class CanvasView {
   private renderer: WindowRenderer | null = null;
   private input: CanvasInput | null = null;
   private onExit: () => void = () => undefined;
+  private onCanvasTool: () => void = () => undefined;
+  /** キャンバスのツール(メモ・ペン・消しゴム)と、追加のオブジェクトの登録口 */
+  readonly tools = new CanvasTools(() => { this.exitWindow(); this.onCanvasTool(); });
 
   constructor(private readonly sendTo: (pane: PaneName, message: UaiMessage) => void, private readonly toast: (message: string) => void,
     private readonly isToolActive: () => boolean) {}
 
   /** 窓から出たときに呼ぶ(ツールを選択ツールに戻すため) */
   onWindowExit(listener: () => void): void { this.onExit = listener; }
+
+  /** キャンバスのツールを選んだときに呼ぶ(iframe のツールを選択ツールに戻すため) */
+  onCanvasToolSelected(listener: () => void): void { this.onCanvasTool = listener; }
 
   async start(): Promise<void> {
     const [stateResponse, canvasResponse] = await Promise.all([fetch("/api/state"), fetch("/api/canvas")]);
@@ -37,7 +45,8 @@ export class CanvasView {
     this.controller = controller;
     this.renderer = new WindowRenderer(controller, this.sendTo);
     this.input = new CanvasInput(controller, {
-      isToolActive: this.isToolActive,
+      isToolActive: () => this.isToolActive() || this.tools.current !== "pointer",
+      toolPointerDown: (event, stage) => this.tools.handlePointerDown(event, stage),
       enterWindow: (pane) => this.enterWindow(pane),
       exitWindow: () => this.exitWindow(),
       fitAll: () => this.fitAll(),
@@ -46,6 +55,8 @@ export class CanvasView {
     });
     controller.subscribe(() => this.render());
     this.input.install();
+    this.tools.install();
+    installExtras(controller, this.tools, this.toast);
     installMenubar({
       undo: () => controller.undo(),
       redo: () => controller.redo(),
@@ -120,7 +131,11 @@ export class CanvasView {
   private openContextMenu(id: string, x: number, y: number): void {
     const controller = this.controller;
     const object = controller ? findObject(controller.state, id) : undefined;
-    if (!controller || !object || object.kind !== "window") return;
+    if (!controller || !object) return;
+    if (object.kind !== "window") {
+      this.tools.contextMenus.some((menu) => menu(id, x, y));
+      return;
+    }
     const pane = id as PaneName;
     showContextMenu(x, y, windowMenuItems(pane, object.locked, {
       adopt: () => confirmAdopt(pane, this.toast),
@@ -134,6 +149,8 @@ export class CanvasView {
   private render(): void {
     if (!this.controller) return;
     this.renderer?.render();
+    const canvas = document.querySelector<HTMLElement>("#canvas");
+    if (canvas) for (const renderer of this.tools.renderers) renderer(this.controller, canvas);
     renderLayerPanel(this.controller);
     renderPropertyPanel(this.controller);
   }
