@@ -1,3 +1,4 @@
+import { setBadge, setIcon } from "./icons.js";
 interface QueueItem {
   id: string;
   summary?: string;
@@ -14,7 +15,8 @@ export class PortBadge {
     this.button = document.createElement("button");
     this.button.id = "port-queue-count";
     this.button.type = "button";
-    this.button.textContent = "移植待ち (0)";
+    setIcon(this.button, "box", "移植待ち");
+    setBadge(this.button, 0);
     this.popover = document.createElement("aside");
     this.popover.id = "port-queue-popover";
     this.popover.className = "port-queue-popover";
@@ -34,7 +36,7 @@ export class PortBadge {
       const response = await fetch("/api/port-queue");
       if (!response.ok) throw new Error();
       this.items = await response.json() as QueueItem[];
-      this.button.textContent = `移植待ち (${this.items.length})`;
+      setBadge(this.button, this.items.length);
       if (!this.popover.hidden) this.render();
     } catch { this.onError("移植キューを取得できませんでした"); }
   }

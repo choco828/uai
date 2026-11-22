@@ -116,8 +116,36 @@ describe("sides", () => {
 });
 
 describe("adoptとreject", () => {
+  it("before側を採用するとprototypeへ反映しadoptedを置換する", async () => {
+    const root = await tempProject();
+    await ensureBefore(root);
+    await writeFile(join(root, ".uai", "before", "index.html"), "<h1>before採用</h1>");
+    await adopt(root, { side: "before", summary: "before" });
+    expect(await readFile(join(root, ".uai", "prototype", "index.html"), "utf8")).toBe("<h1>before採用</h1>");
+    expect(await readFile(join(root, ".uai", "adopted", "index.html"), "utf8")).toBe("<h1>before採用</h1>");
+  });
+  it("前回の採用から変わっていなければ移植の作業待ちに積まない", async () => {
+    const root = await tempProject();
+    await ensureBefore(root);
+    await writeFile(join(root, ".uai", "prototype", "index.html"), "<h1>一回目</h1>");
+    const first = await adopt(root, { side: "after" });
+    expect(first).toMatchObject({ side: "after", queued: true });
+    const second = await adopt(root, { side: "after" });
+    expect(second.queued).toBe(false);
+    await writeFile(join(root, ".uai", "prototype", "index.html"), "<h1>AI の変更</h1>");
+    const back = await adopt(root, { side: "before" });
+    expect(back).toMatchObject({ side: "before", queued: false });
+    expect(await readFile(join(root, ".uai", "prototype", "index.html"), "utf8")).toBe("<h1>一回目</h1>");
+    expect(JSON.parse(await readFile(join(root, ".uai", "port-queue.json"), "utf8"))).toHaveLength(1);
+  });
+  it("採用側の指定が不正なら例外になる", async () => {
+    const root = await tempProject();
+    await expect(adopt(root, { side: "left" as "after" })).rejects.toThrow("採用側");
+  });
   it("gitリポジトリでなくても採用できる", async () => {
     const root = await tempProject();
+    await ensureBefore(root);
+    await writeFile(join(root, ".uai", "prototype", "index.html"), "<h1>変更後</h1>");
     const result = await adopt(root, "テスト");
     expect(result.ok).toBe(true);
     expect(JSON.parse(await readFile(join(root, ".uai", "port-queue.json"), "utf8"))).toHaveLength(1);

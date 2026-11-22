@@ -1,3 +1,4 @@
+import { decorateIcons } from "./icons.js";
 import type { PaneName, UaiMessage } from "../../shared/protocol.js";
 import { isUaiMessage } from "../../shared/protocol.js";
 
@@ -35,7 +36,8 @@ export class BucketPalette {
       <div id="bucket-swatches" class="bucket-swatches"></div>
       <select id="bucket-property" aria-label="対象のプロパティ"><option value="background-color">背景</option><option value="color">文字</option><option value="border-color">枠線</option></select>
       <select id="bucket-scope" aria-label="塗る範囲"><option value="element">要素</option><option value="token">トークン</option></select>
-      <button id="bucket-eyedropper" type="button" aria-pressed="false">スポイト</button>`;
+      <button id="bucket-eyedropper" type="button" aria-pressed="false" data-icon="dropper" data-tip="スポイト(画面から色を取る)"></button>`;
+    decorateIcons(palette);
   }
 
   private bind(): void {

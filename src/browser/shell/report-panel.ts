@@ -1,3 +1,4 @@
+import { decorateIcons, setIcon } from "./icons.js";
 import type { Report } from "../../core/evaluation/types.js";
 import type { PaneName, UaiMessage } from "../../shared/protocol.js";
 
@@ -51,8 +52,9 @@ export class ReportPanel {
     const toolbar = (document.querySelector("#toolbar-evaluation") || document.querySelector("#toolbar")) as HTMLElement;
     const controls = document.createElement("div");
     controls.className = "evaluation-controls";
-    controls.innerHTML = '<select id="scenario-select" aria-label="評価シナリオ" disabled></select><button id="evaluate" type="button" disabled>評価</button>';
+    controls.innerHTML = '<select id="scenario-select" aria-label="評価シナリオ" disabled></select><button id="evaluate" type="button" data-icon="gauge" data-tip="シナリオで評価" disabled></button>';
     toolbar.append(controls);
+    decorateIcons(controls);
     const panel = document.createElement("aside");
     panel.id = "report-panel";
     panel.className = "report-panel";
@@ -69,7 +71,8 @@ export class ReportPanel {
     const scenario = (document.querySelector("#scenario-select") as HTMLSelectElement).value;
     if (!scenario) return;
     button.disabled = true;
-    button.textContent = "評価中…";
+    setIcon(button, "gauge", "評価中…");
+    button.classList.add("busy");
     try {
       const response = await fetch("/api/evaluate", {
         method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ scenario, level: 1 })
@@ -78,7 +81,7 @@ export class ReportPanel {
       if (!response.ok || !value.id) throw new Error(value.error || "評価できませんでした");
       await this.open(value.id);
     } catch (cause) { this.toast(cause instanceof Error ? cause.message : "評価できませんでした"); }
-    finally { button.textContent = "評価"; button.disabled = !(document.querySelector("#scenario-select") as HTMLSelectElement).value; }
+    finally { setIcon(button, "gauge", "シナリオで評価"); button.classList.remove("busy"); button.disabled = !(document.querySelector("#scenario-select") as HTMLSelectElement).value; }
   }
 
   private render(report: Report): void {

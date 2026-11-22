@@ -1,3 +1,4 @@
+import { decorateIcons, setIcon } from "./icons.js";
 import type { RecordEvent } from "../../shared/scenario.js";
 import type { UaiMessage } from "../../shared/protocol.js";
 
@@ -8,7 +9,8 @@ export class Recorder {
   private device = "pixel8";
   private captures = 0;
 
-  constructor(private readonly toast: (message: string) => void) { this.createControls(); }
+  constructor(private readonly toast: (message: string) => void,
+    private readonly getDevice?: (pane: "before" | "after") => string) { this.createControls(); }
 
   observe(data: UaiMessage): void {
     if (!this.recording || data.pane !== "after") return;
@@ -25,8 +27,9 @@ export class Recorder {
   private createControls(): void {
     const toolbar = (document.querySelector("#toolbar-evaluation") || document.querySelector("#toolbar")) as HTMLElement;
     const host = document.createElement("div"); host.className = "record-controls";
-    host.innerHTML = '<button id="record" type="button">記録</button><button id="record-capture" type="button" hidden>キャプチャ</button><input id="record-name" aria-label="シナリオ名" placeholder="シナリオ名" hidden><button id="record-save" type="button" hidden>保存</button>';
+    host.innerHTML = '<button id="record" type="button" data-icon="record" data-tip="操作を記録"></button><button id="record-capture" type="button" data-icon="camera" data-tip="ここを比べる場面にする" hidden></button><input id="record-name" aria-label="シナリオ名" placeholder="シナリオ名" hidden><button id="record-save" type="button" data-icon="save" data-tip="シナリオを保存" hidden></button>';
     toolbar.append(host);
+    decorateIcons(host);
     document.querySelector("#record")?.addEventListener("click", () => this.recording ? this.stop() : this.start());
     document.querySelector("#record-capture")?.addEventListener("click", () => this.capture());
     document.querySelector("#record-save")?.addEventListener("click", () => { void this.save(); });
@@ -36,9 +39,9 @@ export class Recorder {
     this.events = [];
     this.captures = 0;
     this.startPath = (document.querySelector("#after-frame") as HTMLIFrameElement).dataset.currentPath || "index.html";
-    this.device = (document.querySelector("#device") as HTMLSelectElement).value || "pixel8";
+    this.device = this.getDevice?.("after") || "pixel8";
     this.recording = true;
-    (document.querySelector("#record") as HTMLButtonElement).textContent = "停止";
+    setIcon(document.querySelector("#record") as HTMLButtonElement, "stop", "記録を止める");
     (document.querySelector("#record-capture") as HTMLButtonElement).hidden = false;
     (document.querySelector("#record-name") as HTMLInputElement).hidden = true;
     (document.querySelector("#record-save") as HTMLButtonElement).hidden = true;
@@ -46,7 +49,7 @@ export class Recorder {
 
   private stop(): void {
     this.recording = false;
-    (document.querySelector("#record") as HTMLButtonElement).textContent = "記録";
+    setIcon(document.querySelector("#record") as HTMLButtonElement, "record", "操作を記録");
     (document.querySelector("#record-capture") as HTMLButtonElement).hidden = true;
     (document.querySelector("#record-name") as HTMLInputElement).hidden = false;
     (document.querySelector("#record-save") as HTMLButtonElement).hidden = false;

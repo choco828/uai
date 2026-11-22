@@ -1,3 +1,4 @@
+import { setBadge } from "./icons.js";
 import type { ElementInfo } from "../../shared/describe.js";
 import type { Instruction } from "../../core/instructions.js";
 import { instructionsToYaml, instructionToYaml } from "../../shared/instruction-yaml.js";
@@ -9,7 +10,8 @@ export class InstructionsPanel {
   /** 人が自分で閉じたら、バケツや移動のたびに勝手に開かない。 */
   private closedByUser = false;
 
-  constructor(private readonly toast: (message: string) => void, private readonly onDeleteDraft?: () => void) {
+  constructor(private readonly toast: (message: string) => void, private readonly onDeleteDraft?: () => void,
+    private readonly getDevice?: (pane: "before" | "after") => string) {
     this.renderShell();
     document.querySelector("#toggle-instructions")?.addEventListener("click", () => this.toggleByUser(!this.open));
     this.refresh();
@@ -108,7 +110,7 @@ export class InstructionsPanel {
     this.renderList();
     const count = this.items.filter((item) => item.status === "draft").length;
     const toggle = document.querySelector("#toggle-instructions") as HTMLButtonElement;
-    toggle.textContent = `指示 (${count})`;
+    setBadge(toggle, count);
   }
 
   private renderDraft(): void {
@@ -134,7 +136,7 @@ export class InstructionsPanel {
     if (!this.draft) return;
     const comment = (document.querySelector("#instruction-comment") as HTMLTextAreaElement).value.trim();
     if (!comment) return;
-    const device = (document.querySelector("#device") as HTMLSelectElement).value;
+    const device = this.getDevice?.(this.draft.pane) || "pixel8";
     try {
       const response = await fetch("/api/instructions", {
         method: "POST",

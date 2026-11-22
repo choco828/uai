@@ -12,14 +12,21 @@ export interface PortQueueItem {
   ported?: boolean; portedAt?: string; note?: string;
 }
 
-export async function appendAdoption(root: string, base: Pick<PortQueueItem, "id" | "adoptedAt" | "fromSnapshot" | "summary">): Promise<PortQueueItem> {
+export async function appendAdoption(
+  root: string,
+  base: Pick<PortQueueItem, "id" | "adoptedAt" | "fromSnapshot" | "summary">,
+  comparison?: string | { files: PortFile[]; diff: string }
+): Promise<PortQueueItem | null> {
   const paths = getPaths(root);
   const queue = await readPortQueue(root);
-  const changes = await comparePrototype(root);
+  const changes = typeof comparison === "string"
+    ? await compareDirectories(comparison, paths.adopted)
+    : comparison ?? await comparePrototype(root);
   const instructions = await readInstructions(root);
   const done = instructions.filter((item) => item.status === "done");
   const nextInstructions = instructions.map((item) => item.status === "done" ? { ...item, status: "adopted" as const, updatedAt: base.adoptedAt } : item);
   await writeInstructions(root, nextInstructions);
+  if (changes.files.length === 0) return null;
   const diffFile = `.uai/port/${safeName(base.id)}.diff`;
   await mkdir(join(paths.uai, "port"), { recursive: true });
   await writeFile(join(root, diffFile), changes.diff, "utf8");
@@ -65,8 +72,12 @@ export async function rejectDoneInstructions(root: string): Promise<void> {
 
 export async function comparePrototype(root: string): Promise<{ files: PortFile[]; diff: string }> {
   const paths = getPaths(root);
-  const oldFiles = await listFiles(paths.before);
-  const newFiles = await listFiles(paths.prototype);
+  return compareDirectories(paths.before, paths.prototype);
+}
+
+export async function compareDirectories(oldDir: string, newDir: string): Promise<{ files: PortFile[]; diff: string }> {
+  const oldFiles = await listFiles(oldDir);
+  const newFiles = await listFiles(newDir);
   const names = [...new Set([...oldFiles.keys(), ...newFiles.keys()])].sort();
   const files: PortFile[] = [];
   const chunks: string[] = [];

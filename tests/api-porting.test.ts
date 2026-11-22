@@ -17,6 +17,26 @@ async function project(): Promise<string> {
 afterEach(async () => { await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true }))); });
 
 describe("移植 API", () => {
+  it("canvas APIと採用側検証を扱う", async () => {
+    const root = await project();
+    const server = await startServer(root);
+    try {
+      const base = `http://127.0.0.1:${server.port}`;
+      expect(await (await fetch(`${base}/api/canvas`)).json()).toEqual({ canvas: null });
+      const put = await fetch(`${base}/api/canvas`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ objects: [{ id: "x", kind: "custom", x: 1, y: 2 }], camera: { x: 0, y: 0, zoom: 1 } }) });
+      expect(put.status).toBe(200);
+      expect((await (await fetch(`${base}/api/canvas`)).json() as { canvas: { objects: unknown[] } }).canvas.objects).toHaveLength(1);
+      const bad = await fetch(`${base}/api/canvas`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ objects: "x" }) });
+      expect(bad.status).toBe(400);
+      const broken = await fetch(`${base}/api/canvas`, { method: "PUT", headers: { "content-type": "application/json" }, body: "{" });
+      expect(broken.status).toBe(400);
+      const invalidAdopt = await fetch(`${base}/api/adopt`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ summary: "なし" }) });
+      expect(invalidAdopt.status).toBe(400);
+      expect((await invalidAdopt.json() as { error: string }).error).toContain("採用側");
+      const adopt = await fetch(`${base}/api/adopt`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ side: "after", summary: "更新" }) });
+      expect(adopt.status).toBe(200);
+    } finally { await server.close(); }
+  });
   it("対応表と未移植キューを返し、portQueue を通知する", async () => {
     const root = await project();
     await writeFile(join(root, ".uai", "port-queue.json"), JSON.stringify([{ id: "entry-1", adoptedAt: "2026-01-01", fromSnapshot: null, summary: "更新", ported: false, files: [{ path: "index.html", status: "modified" }] }]));

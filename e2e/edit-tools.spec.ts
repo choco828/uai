@@ -2,11 +2,13 @@ import { test, expect, type Page } from "@playwright/test";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { resetBefore } from "./reset-before.js";
+import { enterWindow } from "./helpers.js";
 
 function root(): string { return process.env.UAI_E2E_ROOT as string; }
 
 async function resetMock(): Promise<void> {
   await rm(join(root(), ".uai", "instructions.json"), { force: true });
+  await rm(join(root(), ".uai", "canvas.json"), { force: true });
   await mkdir(join(root(), ".uai", "prototype"), { recursive: true });
   await writeFile(join(root(), ".uai", "prototype", "index.html"), `<!doctype html><html lang="ja"><head><meta charset="utf-8"><link rel="stylesheet" href="app.css"></head><body><main data-uai-id="home.screen"><header data-uai-id="home.header"><h1>ホーム</h1></header><button data-uai-id="home.settings-link">設定へ</button><button data-uai-id="home.panel-button">パネルを開く</button><div data-uai-id="home.box" class="box"></div><section data-uai-id="home.panel" class="panel">パネル</section></main></body></html>`);
   await writeFile(join(root(), ".uai", "prototype", "app.css"), `:root{--primary:#0000ff}body{margin:0}main{display:flex;flex-direction:column;padding:16px}button{padding:12px;background:var(--primary)}.box{min-height:80px;border:1px solid #999}.panel{padding:12px}`);
@@ -31,6 +33,7 @@ async function framePoint(page: Page, pane: "before" | "after", id: string, yRat
 
 async function clickColor(page: Page, id: string, shift = false): Promise<void> {
   await page.locator("#bucket-mode").click();
+  await enterWindow(page, "after");
   await page.locator("#bucket-color").evaluate((input: HTMLInputElement) => {
     input.value = "#ff0000";
     input.dispatchEvent(new Event("input", { bubbles: true }));
@@ -43,6 +46,7 @@ async function clickColor(page: Page, id: string, shift = false): Promise<void> 
 
 // toRatio: 落とす位置(対象の高さに対する比率)。兄弟の上半分なら前へ、下半分なら後ろへ入る
 async function drag(page: Page, pane: "before" | "after", fromId: string, toId: string, toRatio = 0.5): Promise<void> {
+  await enterWindow(page, pane);
   const start = await framePoint(page, pane, fromId);
   const end = await framePoint(page, pane, toId, toRatio);
   await page.mouse.move(start.x, start.y);
@@ -144,6 +148,7 @@ test("7. 再読み込み後も仮の変更を保ち、削除で元に戻す", as
 test("8. beforeペインではバケツクリックが一覧を増やさない", async ({ page }) => {
   await page.goto(process.env.UAI_E2E_URL as string);
   await page.locator("#bucket-mode").click();
+  await enterWindow(page, "before");
   const point = await framePoint(page, "before", "home.panel-button");
   await page.mouse.click(point.x, point.y);
   await expect(page.frameLocator("#before-frame").getByText("変更後の画面でだけ使えます")).toBeVisible();

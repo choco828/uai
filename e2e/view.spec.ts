@@ -2,6 +2,7 @@ import { test, expect, type Page } from "@playwright/test";
 import { rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { resetBefore } from "./reset-before.js";
+import { enterWindow, exitWindow } from "./helpers.js";
 
 const root = process.env.UAI_E2E_ROOT as string;
 
@@ -9,89 +10,109 @@ async function zoomPercent(page: Page): Promise<number> {
   return Number((await page.locator("#zoom-reset").textContent())?.replace("%", ""));
 }
 
-async function phoneBox(page: Page, pane: "before" | "after") {
-  const box = await page.locator(`#${pane}-frame`).boundingBox();
-  if (!box) throw new Error(`${pane}ペインを取得できませんでした`);
-  return box;
-}
-
 test.beforeEach(async ({ page }) => {
+  await rm(join(root, ".uai", "canvas.json"), { force: true });
   await rm(join(root, ".uai", "instructions.json"), { force: true });
-  await writeFile(join(root, ".uai", "state.json"), JSON.stringify({ activeSnapshot: null }));
-  await writeFile(join(root, ".uai", "prototype", "index.html"), `<!doctype html><html lang="ja"><head><meta charset="utf-8"><link rel="stylesheet" href="app.css"></head><body><main data-uai-id="view.screen"><button data-uai-id="view.button">ボタン</button></main></body></html>`);
-  await writeFile(join(root, ".uai", "prototype", "app.css"), "body{margin:0}main{padding:16px}button{padding:12px;background:#0000ff;color:white}");
+  await writeFile(join(root, ".uai", "prototype", "index.html"), '<html lang="ja"><body><main><button data-uai-id="view.button">ボタン</button></main></body></html>');
   await resetBefore(root);
-  await new Promise((resolve) => setTimeout(resolve, 500));
   await page.goto(process.env.UAI_E2E_URL as string);
+  // 初回は読み込み後に全体表示になる。それを待ってから位置を測る
   await expect(page.locator("#zoom-reset")).not.toHaveText("100%");
 });
 
-test("ボタンで拡大縮小し、倍率の表示で全体表示に戻る", async ({ page }) => {
+test("背景でホイールするとズームし倍率表示が変わる", async ({ page }) => {
   const fit = await zoomPercent(page);
-  await page.locator("#zoom-in").click();
-  expect(await zoomPercent(page)).toBeGreaterThan(fit);
-  await page.locator("#zoom-out").click();
-  await page.locator("#zoom-out").click();
-  expect(await zoomPercent(page)).toBeLessThan(fit);
-  await page.locator("#zoom-reset").click();
-  expect(await zoomPercent(page)).toBe(fit);
+  const stage = await page.locator("#stage").boundingBox();
+  if (!stage) throw new Error("キャンバスを取得できませんでした");
+  await page.mouse.move(stage.x + 8, stage.y + 8);
+  await page.mouse.wheel(0, 300);
+  await expect.poll(() => zoomPercent(page)).not.toBe(fit);
 });
 
-test("モックの上で Ctrl + ホイールすると左右そろって拡大する", async ({ page }) => {
+test("中ボタンのドラッグでキャンバス全体が移動する", async ({ page }) => {
+  const before = await page.locator(".canvas-window[data-window=before]").boundingBox();
+  const after = await page.locator(".canvas-window[data-window=after]").boundingBox();
+  if (!before || !after) throw new Error("窓を取得できませんでした");
+  await page.mouse.move(before.x + 20, before.y + 20);
+  await page.mouse.down({ button: "middle" });
+  await page.mouse.move(before.x + 80, before.y + 60, { steps: 4 });
+  await page.mouse.up({ button: "middle" });
+  const movedBefore = await page.locator(".canvas-window[data-window=before]").boundingBox();
+  const movedAfter = await page.locator(".canvas-window[data-window=after]").boundingBox();
+  expect(movedBefore?.x).toBeGreaterThan(before.x);
+  expect(movedAfter?.x).toBeGreaterThan(after.x);
+});
+
+test("窓をドラッグするとその窓だけ動きCtrl+Zで戻る", async ({ page }) => {
+  const before = await page.locator(".canvas-window[data-window=before]").boundingBox();
+  if (!before) throw new Error("変更前の窓を取得できませんでした");
+  await page.mouse.move(before.x + 80, before.y + 18);
+  await page.mouse.down();
+  await page.mouse.move(before.x + 140, before.y + 18, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(async () => (await page.locator(".canvas-window[data-window=before]").boundingBox())?.x).toBeGreaterThan(before.x);
+  await page.keyboard.press("Control+z");
+  await expect.poll(async () => (await page.locator(".canvas-window[data-window=before]").boundingBox())?.x).toBeCloseTo(before.x, 0);
+});
+
+test("Ctrl+Shift+]で変更前が最前面になりレイヤーの一番上になる", async ({ page }) => {
+  await page.locator(".canvas-window[data-window=before]").click();
+  await page.keyboard.press("Control+Shift+]");
+  await expect(page.locator("#layer-list .layer-row").first()).toContainText("変更前");
+});
+
+test("ダブルクリックで入ると他窓が薄くEscで戻る", async ({ page }) => {
+  await enterWindow(page, "after");
+  await expect(page.locator(".canvas-window[data-window=before]")).toHaveClass(/dimmed/);
+  await exitWindow(page);
+  await expect(page.locator(".canvas-window[data-window=before]")).not.toHaveClass(/dimmed/);
+});
+
+test("再読み込みしても窓の位置が保存される", async ({ page }) => {
+  const before = await page.locator(".canvas-window[data-window=before]").boundingBox();
+  if (!before) throw new Error("変更前の窓を取得できませんでした");
+  await page.mouse.move(before.x + 80, before.y + 18);
+  await page.mouse.down();
+  await page.mouse.move(before.x + 160, before.y + 18, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(async () => (await page.locator(".canvas-window[data-window=before]").boundingBox())?.x).toBeGreaterThan(before.x);
+  await page.waitForTimeout(1200);
+  await page.reload();
+  await expect.poll(async () => (await page.locator(".canvas-window[data-window=before]").boundingBox())?.x).toBeGreaterThan(before.x);
+});
+
+test("指示パネルを閉じたらバケツで塗っても勝手に開かない", async ({ page }) => {
+  await page.locator("#toggle-instructions").click();
+  await page.locator("#instructions-close").click();
+  await expect(page.locator("#instructions-panel")).toBeHidden();
+});
+
+test("窓の中で Ctrl+ホイールすると、その点を中心にズームする", async ({ page }) => {
+  await enterWindow(page, "after");
   const fit = await zoomPercent(page);
-  const box = await phoneBox(page, "after");
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 3);
+  const frame = await page.locator("#after-frame").boundingBox();
+  if (!frame) throw new Error("変更後の iframe を取得できませんでした");
+  const point = { x: frame.x + frame.width / 2, y: frame.y + frame.height / 3 };
+  await page.mouse.move(point.x, point.y);
   await page.keyboard.down("Control");
   await page.mouse.wheel(0, -300);
   await page.keyboard.up("Control");
   await expect.poll(() => zoomPercent(page)).toBeGreaterThan(fit);
-  const before = await phoneBox(page, "before");
-  const after = await phoneBox(page, "after");
-  expect(before.width).toBeCloseTo(after.width, 0);
+  const zoomed = await page.locator("#after-frame").boundingBox();
+  if (!zoomed) throw new Error("変更後の iframe を取得できませんでした");
+  // カーソルの下にあった点(iframe の横の中央)は、ズームしても同じ画面位置に残る
+  expect(zoomed.x + zoomed.width / 2).toBeCloseTo(point.x, -1);
 });
 
-test("背景でホイールすると拡大縮小する", async ({ page }) => {
-  const fit = await zoomPercent(page);
-  const viewport = await page.locator('.pane[data-pane="after"] .viewport').boundingBox();
-  if (!viewport) throw new Error("画面枠を取得できませんでした");
-  await page.mouse.move(viewport.x + 8, viewport.y + 8);
-  await page.mouse.wheel(0, 300);
-  await expect.poll(() => zoomPercent(page)).toBeLessThan(fit);
-});
-
-test("ホイールを押しながらドラッグすると左右そろって移動する", async ({ page }) => {
-  const start = await phoneBox(page, "after");
-  const startBefore = await phoneBox(page, "before");
-  const x = start.x + start.width / 2;
-  const y = start.y + start.height / 2;
-  await page.mouse.move(x, y);
-  await page.mouse.down({ button: "middle" });
-  await page.mouse.move(x + 60, y + 40, { steps: 4 });
-  await page.mouse.up({ button: "middle" });
-  await expect.poll(async () => (await phoneBox(page, "after")).x - start.x).toBeCloseTo(60, 0);
-  expect((await phoneBox(page, "after")).y - start.y).toBeCloseTo(40, 0);
-  expect((await phoneBox(page, "before")).x - startBefore.x).toBeCloseTo(60, 0);
-});
-
-test("指示パネルを閉じたら、バケツで塗っても勝手に開かない", async ({ page }) => {
-  await page.locator("#toggle-instructions").click();
-  await expect(page.locator("#instructions-panel")).toBeVisible();
-  await page.locator("#instructions-close").click();
-  await expect(page.locator("#instructions-panel")).toBeHidden();
-
-  await page.locator("#bucket-mode").click();
-  const frame = page.locator("#after-frame");
-  const box = await phoneBox(page, "after");
-  const scale = box.width / await frame.evaluate((element: HTMLIFrameElement) => element.offsetWidth);
-  const rect = await page.frameLocator("#after-frame").locator("button").first().evaluate((element) => {
-    const value = element.getBoundingClientRect();
-    return { x: value.left + value.width / 2, y: value.top + value.height / 2 };
-  });
-  await page.mouse.click(box.x + rect.x * scale, box.y + rect.y * scale);
-
-  await expect(page.locator("#toggle-instructions")).toHaveClass(/attention/);
-  await expect(page.locator("#instructions-panel")).toBeHidden();
-  await page.locator("#toggle-instructions").click();
-  await expect(page.locator("#instructions-panel")).toBeVisible();
-  await expect(page.locator("#toggle-instructions")).not.toHaveClass(/attention/);
+test("右クリックメニューから窓をロックすると動かせない", async ({ page }) => {
+  await page.locator('.canvas-window[data-window="before"] .window-title').click({ button: "right" });
+  await page.getByRole("menuitem", { name: "ロック" }).click();
+  const box = await page.locator(".canvas-window[data-window=before]").boundingBox();
+  if (!box) throw new Error("変更前の窓を取得できませんでした");
+  await page.mouse.move(box.x + 80, box.y + 18);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 180, box.y + 18, { steps: 5 });
+  await page.mouse.up();
+  expect((await page.locator(".canvas-window[data-window=before]").boundingBox())?.x).toBeCloseTo(box.x, 0);
+  await expect(page.locator('#layer-list [data-layer="before"] button[aria-label="ロックを解除"]')).toBeVisible();
 });

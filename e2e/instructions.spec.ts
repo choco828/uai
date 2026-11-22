@@ -8,6 +8,7 @@ function root(): string {
 }
 
 async function resetMock(): Promise<void> {
+  await rm(join(root(), ".uai", "canvas.json"), { force: true });
   await rm(join(root(), ".uai", "instructions.json"), { force: true });
   await mkdir(join(root(), ".uai", "prototype"), { recursive: true });
   await writeFile(join(root(), ".uai", "prototype", "index.html"), `<!doctype html>

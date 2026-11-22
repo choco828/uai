@@ -7,56 +7,81 @@
   <link rel="stylesheet" href="/app/app.css">
 </head>
 <body>
-  <header id="toolbar" class="toolbar">
+  <header id="menubar" class="menubar">
     <span class="brand" aria-hidden="true">UAI</span>
-    <div class="group tools" role="group" aria-label="編集ツール">
-      <button id="select-mode" aria-pressed="false" title="範囲指定 (R)">範囲指定<kbd>R</kbd></button>
-      <button id="bucket-mode" aria-pressed="false" title="バケツ (B)">バケツ<kbd>B</kbd></button>
-      <button id="move-mode" aria-pressed="false" title="移動 (M)">移動<kbd>M</kbd></button>
+    <div class="menu">
+      <button class="menu-button" data-menu="edit" type="button" aria-haspopup="menu" aria-expanded="false">編集</button>
+      <div class="menu-popover" data-menu-popover="edit" role="menu" hidden>
+        <button data-action="undo" type="button" role="menuitem">元に戻す <kbd>Ctrl+Z</kbd></button>
+        <button data-action="redo" type="button" role="menuitem">やり直す <kbd>Ctrl+Y</kbd></button>
+        <hr class="menu-separator">
+        <button data-action="forward" type="button" role="menuitem">前面へ <kbd>Ctrl+]</kbd></button>
+        <button data-action="backward" type="button" role="menuitem">背面へ <kbd>Ctrl+[</kbd></button>
+        <button data-action="front" type="button" role="menuitem">最前面へ <kbd>Ctrl+Shift+]</kbd></button>
+        <button data-action="back" type="button" role="menuitem">最背面へ <kbd>Ctrl+Shift+[</kbd></button>
+      </div>
     </div>
-    <button id="copy-to-before" class="quiet" title="変更後の内容で変更前を置き換える">変更後を変更前にコピー</button>
-    <span class="spacer"></span>
+    <div class="menu">
+      <button class="menu-button" data-menu="view" type="button" aria-haspopup="menu" aria-expanded="false">表示</button>
+      <div class="menu-popover" data-menu-popover="view" role="menu" hidden>
+        <button data-action="fit" type="button" role="menuitem">全体を表示 <kbd>Ctrl+0</kbd></button>
+        <button data-action="reset" type="button" role="menuitem">100% で表示 <kbd>Ctrl+1</kbd></button>
+        <hr class="menu-separator">
+        <button data-action="toggle-layers" type="button" role="menuitem">レイヤーパネル</button>
+        <button data-action="toggle-properties" type="button" role="menuitem">プロパティパネル</button>
+      </div>
+    </div>
+    <span class="menubar-spacer"></span>
     <div id="toolbar-evaluation" class="group" role="group" aria-label="評価"></div>
     <div id="toolbar-queue" class="group" role="group" aria-label="指示と移植">
-      <button id="toggle-instructions">指示 (0)</button>
-    </div>
-    <div class="group decision" role="group" aria-label="判定">
-      <button id="fix">修正を依頼</button>
-      <button id="reject" class="danger" title="変更前の内容に戻す">却下</button>
-      <button id="adopt" class="primary">採用</button>
+      <button id="toggle-instructions" type="button" data-icon="list" data-tip="指示の一覧"></button>
+      <button id="fix" type="button" data-icon="send" data-tip="未送信の指示を AI に渡す(修正を依頼)"></button>
     </div>
   </header>
   <div id="bucket-palette" class="bucket-palette" hidden></div>
-  <div id="stage" class="stage">
-    <main id="panes" class="panes">
-      <section class="pane" data-pane="before">
-        <h2 id="before-title">変更前(.uai/before)</h2>
-        <div class="viewport"><div class="phone"><iframe id="before-frame" title="変更前" src="/pane/before/index.html"></iframe><div class="safe-safe top"></div><div class="safe-safe bottom"></div></div></div>
-      </section>
-      <section class="pane" data-pane="after">
-        <h2 id="after-title">変更後(.uai/prototype)</h2>
-        <div class="viewport"><div class="phone"><iframe id="after-frame" title="変更後" src="/pane/after/index.html"></iframe><div class="safe-safe top"></div><div class="safe-safe bottom"></div></div></div>
-      </section>
+  <div id="shell" class="shell">
+    <nav id="tool-palette" class="tool-palette" aria-label="ツール">
+      <button id="object-mode" type="button" aria-pressed="true" data-icon="pointer" data-tip="選択" data-key="V"></button>
+      <button id="select-mode" type="button" aria-pressed="false" data-icon="marquee" data-tip="範囲指定(囲んで指示を書く)" data-key="R"></button>
+      <button id="bucket-mode" type="button" aria-pressed="false" data-icon="bucket" data-tip="バケツ" data-key="B"></button>
+      <button id="move-mode" type="button" aria-pressed="false" data-icon="move" data-tip="移動" data-key="M"></button>
+    </nav>
+    <main id="stage" class="stage" aria-label="キャンバス">
+      <div id="canvas" class="canvas">
+        <section class="canvas-window" data-window="before" data-object="before" aria-label="変更前">
+          <h2 class="window-title"><strong>変更前</strong><small>.uai/before</small><small class="window-device"></small></h2>
+          <div class="phone"><iframe id="before-frame" title="変更前" src="/pane/before/index.html"></iframe><div class="safe-safe top"></div><div class="safe-safe bottom"></div><div class="window-shield"></div></div>
+          <i class="resize-handle" data-handle="nw"></i><i class="resize-handle" data-handle="ne"></i><i class="resize-handle" data-handle="sw"></i><i class="resize-handle" data-handle="se"></i>
+        </section>
+        <section class="canvas-window" data-window="after" data-object="after" aria-label="変更後">
+          <h2 class="window-title"><strong>変更後</strong><small>.uai/prototype</small><small class="window-device"></small></h2>
+          <div class="phone"><iframe id="after-frame" title="変更後" src="/pane/after/index.html"></iframe><div class="safe-safe top"></div><div class="safe-safe bottom"></div><div class="window-shield"></div></div>
+          <i class="resize-handle" data-handle="nw"></i><i class="resize-handle" data-handle="ne"></i><i class="resize-handle" data-handle="sw"></i><i class="resize-handle" data-handle="se"></i>
+        </section>
+      </div>
+      <div id="debug-dock" aria-label="最小化したデバッグウィンドウ"></div>
+      <div id="debug-layer"></div>
     </main>
-    <footer id="transport" class="transport" aria-label="表示と再生">
-      <div class="group">
-        <select id="device" aria-label="端末"></select>
-        <button id="sync-toggle" aria-pressed="true" title="左右の操作を同期する">同期 ON</button>
-      </div>
-      <div class="group playback">
-        <button id="pause">一時停止</button>
-        <button id="step" disabled title="1/60 秒進める">コマ送り</button>
-        <label class="seek-control"><span class="visually-hidden">シーク</span><input id="seek" type="range" min="0" max="1000" value="0" disabled><output id="seek-output">0 ms</output></label>
-      </div>
-      <div class="group zoom" role="group" aria-label="表示倍率" title="Ctrl + ホイールで拡大縮小、ホイールを押しながらドラッグで移動">
-        <button id="zoom-out" aria-label="縮小">−</button>
-        <button id="zoom-reset" title="全体を表示">100%</button>
-        <button id="zoom-in" aria-label="拡大">+</button>
-      </div>
-      <label class="rate-control">倍速 <input id="rate" type="range" min="0" max="1000" value="500"><output id="rate-output">1.00×</output></label>
+    <aside id="dock" class="dock">
+      <section id="layer-panel" class="dock-panel">
+        <h2 class="dock-heading"><span>レイヤー</span><button type="button" data-collapse="layer" aria-expanded="true" aria-label="レイヤーパネルを折りたたむ"></button></h2>
+        <div class="dock-content" id="layer-list"></div>
+      </section>
+      <section id="property-panel" class="dock-panel">
+        <h2 class="dock-heading"><span>プロパティ</span><button type="button" data-collapse="property" aria-expanded="true" aria-label="プロパティパネルを折りたたむ"></button></h2>
+        <div class="dock-content" id="property-content"></div>
+      </section>
+    </aside>
+    <footer id="transport" class="transport" aria-label="再生">
+      <button id="sync-toggle" type="button" aria-pressed="true" data-icon="link" data-tip="変更前と変更後の操作を同期中(押すと切る)"></button>
+      <span class="transport-separator"></span>
+      <button id="pause" type="button" data-icon="pause" data-tip="一時停止"></button>
+      <button id="step" type="button" disabled data-icon="step" data-tip="コマ送り(1/60 秒)"></button>
+      <label class="seek-control" data-tip="シーク(一時停止中)"><span class="visually-hidden">シーク</span><input id="seek" type="range" min="0" max="1000" value="0" disabled><output id="seek-output">0 ms</output></label>
+      <label class="rate-control" data-tip="倍速(0.25 / 0.5 / 1 / 2 倍で止まる)"><span class="visually-hidden">倍速</span><input id="rate" type="range" min="0" max="1000" value="500"><output id="rate-output">1.00×</output></label>
+      <span class="transport-separator"></span>
+      <button id="zoom-reset" type="button" data-tip="キャンバスの倍率(押すと全体を表示)" data-key="Ctrl+0">100%</button>
     </footer>
-    <div id="debug-dock" aria-label="最小化したデバッグウィンドウ"></div>
-    <div id="debug-layer"></div>
   </div>
   <aside id="instructions-panel" class="instructions-panel" hidden></aside>
   <div id="toast" role="status" aria-live="polite"></div>

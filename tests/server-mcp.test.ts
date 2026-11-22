@@ -81,7 +81,7 @@ describe("サーバー統合", () => {
           edit: { kind: "bucket", scope: "element", id: "home.panel", property: "invalid", from: "rgb(0, 0, 0)", to: "#ff0000" } })
       });
       expect(invalidEdit.status).toBe(400);
-      expect((await fetch(`${base}/api/adopt`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" })).ok).toBe(true);
+      expect((await fetch(`${base}/api/adopt`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ side: "after" }) })).ok).toBe(true);
       expect((await fetch(`${base}/api/adopt`, { method: "POST", headers: { "content-type": "application/json" }, body: "{" })).status).toBe(500);
     } finally {
       await server.close();

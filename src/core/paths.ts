@@ -15,6 +15,8 @@ export interface UaiPaths {
   portQueue: string;
   debugValues: string;
   gitignore: string;
+  adopted: string;
+  canvas: string;
 }
 
 export function findProjectRoot(cwd: string): string | null {
@@ -42,6 +44,8 @@ export function getPaths(root: string): UaiPaths {
     instructions: join(uai, "instructions.json"),
     portQueue: join(uai, "port-queue.json"),
     debugValues: join(uai, "debug-values.json"),
-    gitignore: join(uai, ".gitignore")
+    gitignore: join(uai, ".gitignore"),
+    adopted: join(uai, "adopted"),
+    canvas: join(uai, "canvas.json")
   };
 }

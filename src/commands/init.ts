@@ -27,7 +27,7 @@ export async function initProject(options: InitOptions = {}): Promise<string[]> 
     created.push(".uai/config.json（既存のためスキップ）");
   }
 
-  await writeIfMissing(root, join(root, ".uai", ".gitignore"), "snapshots/\nbackups/\nreports/\nruntime.json\nstate.json\n", created);
+  await writeIfMissing(root, join(root, ".uai", ".gitignore"), "snapshots/\nbackups/\nreports/\nruntime.json\nstate.json\nadopted/\n", created);
   await writeIfMissing(root, join(root, ".uai", "prototype", "index.html"), homeHtml(), created);
   await writeIfMissing(root, join(root, ".uai", "prototype", "settings.html"), settingsHtml(), created);
   await writeIfMissing(root, join(root, ".uai", "prototype", "tokens.css"), tokensCss(), created);

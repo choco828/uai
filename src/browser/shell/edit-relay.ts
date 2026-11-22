@@ -3,11 +3,12 @@ import type { Edit } from "../../shared/edits.js";
 import type { PaneName, UaiMessage } from "../../shared/protocol.js";
 
 export class EditRelay {
-  constructor(private readonly sendTo: (pane: PaneName, message: UaiMessage) => void, private readonly toast: (message: string) => void) {}
+  constructor(private readonly sendTo: (pane: PaneName, message: UaiMessage) => void, private readonly toast: (message: string) => void,
+    private readonly getDevice: (pane: PaneName) => string) {}
 
   async postEdit(pane: PaneName, path: string, edit: Edit, elements: ElementInfo[]): Promise<void> {
     const rect = elements[0]?.box || [0, 0, 0, 0];
-    const device = (document.querySelector("#device") as HTMLSelectElement).value;
+    const device = this.getDevice(pane);
     try {
       const response = await fetch("/api/instructions", {
         method: "POST",

@@ -8,8 +8,14 @@ export class ToolModeController {
   private mode: ToolMode = "normal";
   private palette: BucketPalette;
 
-  constructor(private readonly panel: InstructionsPanel, private readonly sendTo: (pane: PaneName, message: UaiMessage) => void) {
+  constructor(private readonly panel: InstructionsPanel, private readonly sendTo: (pane: PaneName, message: UaiMessage) => void,
+    private readonly onToolEnter?: (pane: PaneName) => void) {
     this.palette = new BucketPalette(sendTo);
+    document.querySelector("#object-mode")?.addEventListener("click", () => this.enter("normal"));
+    document.addEventListener("keydown", (event) => {
+      if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLSelectElement) return;
+      if (event.key.toLowerCase() === "v") this.enter("normal");
+    });
     this.bind("select", "r");
     this.bind("bucket", "b");
     this.bind("move", "m");
@@ -20,6 +26,9 @@ export class ToolModeController {
   }
 
   isActive(): boolean { return this.mode !== "normal"; }
+
+  /** 選択ツールに戻す(窓から出たときなど) */
+  reset(): void { if (this.mode !== "normal") this.enter("normal"); }
 
   restore(pane: PaneName): void {
     if (this.mode !== "normal") this.sendTo(pane, { source: "uai", type: "setMode", pane, mode: this.mode });
@@ -43,12 +52,14 @@ export class ToolModeController {
 
   private enter(next: ToolMode): void {
     this.mode = next;
+    document.querySelector("#object-mode")?.setAttribute("aria-pressed", String(next === "normal"));
     for (const mode of ["select", "bucket", "move"] as const) {
       document.querySelector(`#${mode}-mode`)?.setAttribute("aria-pressed", String(mode === next));
     }
     this.palette.show(next === "bucket");
     if (next === "bucket") this.sendPaletteConfig();
     if (next === "normal") this.panel.cancelDraft();
+    if (next !== "normal") this.onToolEnter?.("after");
     this.sendTo("before", { source: "uai", type: "setMode", pane: "before", mode: next });
     this.sendTo("after", { source: "uai", type: "setMode", pane: "after", mode: next });
   }

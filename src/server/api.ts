@@ -11,6 +11,7 @@ import { handleEvaluationApi } from "./api-eval.js";
 import { handlePortingApi } from "../core/porting/http.js";
 import { readDebugValues, writeDebugValues } from "../core/debug-values.js";
 import type { DebugValues } from "../shared/debug.js";
+import { readCanvas, writeCanvas } from "../core/canvas-store.js";
 
 export async function handleApi(request: IncomingMessage, response: ServerResponse, root: string, url: URL, broadcast: (message: object) => void): Promise<boolean> {
   if (await handlePortingApi(request, response, root, url, broadcast)) return true;
@@ -32,6 +33,22 @@ export async function handleApi(request: IncomingMessage, response: ServerRespon
     }
   }
   if (url.pathname === "/api/health" && request.method === "GET") return json(response, 200, { ok: true });
+  if (url.pathname === "/api/canvas" && request.method === "GET") {
+    try { return json(response, 200, { canvas: await readCanvas(root) }); }
+    catch (cause) { return jsonError(response, cause); }
+  }
+  if (url.pathname === "/api/canvas" && request.method === "PUT") {
+    let body: unknown;
+    try { body = await readUnknownJson(request); }
+    catch (cause) { return json(response, 400, { ok: false, error: cause instanceof Error ? cause.message : "JSON を読めませんでした" }); }
+    try {
+      const canvas = await writeCanvas(root, body);
+      return json(response, 200, { ok: true, canvas });
+    } catch (cause) {
+      if (cause instanceof Error && cause.message.includes("キャンバス")) return json(response, 400, { ok: false, error: cause.message });
+      return jsonError(response, cause);
+    }
+  }
   if (url.pathname === "/api/state" && request.method === "GET") {
     try {
       await ensureBefore(root);
@@ -56,8 +73,10 @@ export async function handleApi(request: IncomingMessage, response: ServerRespon
   }
   if (url.pathname === "/api/adopt" && request.method === "POST") {
     try {
-      const body = await readJson(request);
-      const result = await adopt(root, typeof body.summary === "string" ? body.summary : undefined);
+      const body = await readUnknownJson(request);
+      const parsed = z.object({ side: z.enum(["before", "after"]), summary: z.string().optional() }).safeParse(body);
+      if (!parsed.success) return json(response, 400, { ok: false, error: "採用側を before または after で指定してください" });
+      const result = await adopt(root, parsed.data);
       broadcast({ type: "reload", pane: "before" });
       broadcast({ type: "reload", pane: "after" });
       broadcast({ type: "state" });

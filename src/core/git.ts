@@ -13,7 +13,20 @@ export async function isGitRepo(root: string): Promise<boolean> {
 
 export function commitPaths(root: string, message: string): Promise<string> {
   return new Promise((resolve, reject) => {
-    execFile("git", ["add", "--", ".uai/prototype", ".uai/before", ".uai/port-queue.json"], { cwd: root }, (addError) => {
+    Promise.all([
+      stat(join(root, ".uai", "prototype")).then(() => true).catch(() => false),
+      stat(join(root, ".uai", "before")).then(() => true).catch(() => false),
+      stat(join(root, ".uai", "canvas.json")).then(() => true).catch(() => false),
+      stat(join(root, ".uai", "port-queue.json")).then(() => true).catch(() => false)
+    ]).then(([prototype, before, canvas, queue]) => {
+      const paths = [
+        ...(prototype ? [".uai/prototype"] : []),
+        ...(before ? [".uai/before"] : []),
+        ...(canvas ? [".uai/canvas.json"] : []),
+        ...(queue ? [".uai/port-queue.json"] : [])
+      ];
+      if (paths.length === 0) return reject(new Error("コミット対象がありません"));
+      execFile("git", ["add", "--", ...paths], { cwd: root }, (addError) => {
       if (addError) {
         reject(addError);
         return;
@@ -22,6 +35,7 @@ export function commitPaths(root: string, message: string): Promise<string> {
         if (commitError) reject(new Error(stderr || stdout || commitError.message));
         else resolve(stdout);
       });
-    });
+      });
+    }).catch(reject);
   });
 }
