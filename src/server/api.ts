@@ -39,7 +39,7 @@ export async function handleApi(request: IncomingMessage, response: ServerRespon
   }
   if (url.pathname === "/api/canvas" && request.method === "PUT") {
     let body: unknown;
-    try { body = await readUnknownJson(request); }
+    try { body = await readUnknownJson(request, 4 * 1024 * 1024); }
     catch (cause) { return json(response, 400, { ok: false, error: cause instanceof Error ? cause.message : "JSON を読めませんでした" }); }
     try {
       const canvas = await writeCanvas(root, body);
@@ -176,11 +176,11 @@ async function readJson(request: IncomingMessage): Promise<{ summary?: string }>
   try { return JSON.parse(text) as { summary?: string }; } catch { throw new Error("リクエストの JSON が正しくありません"); }
 }
 
-async function readUnknownJson(request: IncomingMessage): Promise<unknown> {
+async function readUnknownJson(request: IncomingMessage, limit = 256 * 1024): Promise<unknown> {
   let text = "";
   for await (const chunk of request) {
     text += String(chunk);
-    if (Buffer.byteLength(text, "utf8") > 256 * 1024) throw new Error("リクエストの JSON が大きすぎます");
+    if (Buffer.byteLength(text, "utf8") > limit) throw new Error("リクエストの JSON が大きすぎます");
   }
   if (!text) return {};
   try { return JSON.parse(text) as unknown; } catch { throw new Error("リクエストの JSON が正しくありません"); }

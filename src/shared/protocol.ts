@@ -40,6 +40,7 @@ export type UaiMessage =
   | { source: "uai"; type: "highlight"; pane: PaneName; ids: string[] }
   | { source: "uai"; type: "clearHighlight"; pane: PaneName }
   | { source: "uai"; type: "selection"; pane: PaneName; path: string; rect: [number, number, number, number]; elements: ElementInfo[] }
+  | { source: "uai"; type: "selectRect"; pane: PaneName; rect: [number, number, number, number] }
   | { source: "uai"; type: "selectCancel"; pane: PaneName }
   | { source: "uai"; type: "notFound"; pane: PaneName }
   | { source: "uai"; type: "viewZoom"; pane: PaneName; deltaY: number; deltaMode: number; x: number; y: number }

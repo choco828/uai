@@ -5,6 +5,7 @@ import type { CanvasController } from "./canvas-controller.js";
 /** レイヤーの表示名。後の段階でカードやメモが増えたら、ここに足す */
 export function objectLabel(object: CanvasObject): string {
   if (object.kind === "window") return object.id === "before" ? "変更前" : "変更後";
+  if (object.kind === "stroke") return "線";
   return typeof object.label === "string" ? object.label : object.id;
 }
 

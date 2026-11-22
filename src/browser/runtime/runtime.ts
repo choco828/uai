@@ -1,7 +1,7 @@
 import type { PaneName, SyncEvent, UaiMessage } from "../../shared/protocol.js";
 import { isUaiMessage } from "../../shared/protocol.js";
 import { toScrollRatio, fromScrollRatio } from "../../shared/sync.js";
-import { enterSelectMode, exitSelectMode, isSelecting, highlight, clearHighlight } from "./selection.js";
+import { enterSelectMode, exitSelectMode, isSelecting, highlight, clearHighlight, selectRect } from "./selection.js";
 import { enterBucketMode, exitBucketMode, isBucketMode, setBucketConfig, reportTokens, applyEdit as applyBucketEdit } from "./bucket.js";
 import { enterMoveMode, exitMoveMode, isMoveMode, applyEdit as applyMoveEdit } from "./move.js";
 import type { Edit } from "../../shared/edits.js";
@@ -219,6 +219,7 @@ if (pane) {
     if (data.pane !== currentPane) return;
     handleDebugMessage(data);
     if (data.type === "replay") replay(data.event);
+    if (data.type === "selectRect") selectRect(currentPane, data.rect);
     if (data.type === "navigate") location.href = new URL(`/pane/${currentPane}/${data.path}`, location.origin).href;
     if (data.type === "setRate") { rate = data.rate; applyToNew(); }
     if (data.type === "pause") { paused = true; applyToNew(); reportAnimations(); }

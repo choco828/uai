@@ -40,21 +40,27 @@ export function enterSelectMode(pane: PaneName): void {
     const rect = normalizeRect(start[0], start[1], event.clientX, event.clientY);
     rectangle?.remove();
     rectangle = null;
-    let elements: ElementInfo[];
-    if (isClick(rect)) {
-      overlay!.style.pointerEvents = "none";
-      const target = document.elementFromPoint(event.clientX, event.clientY)?.closest("[data-uai-id]");
-      overlay!.style.pointerEvents = "auto";
-      elements = target ? [describeElement(target)] : [];
-    } else {
-      elements = pickElements(collectCandidates(), rect);
-    }
-    if (elements[0]?.id) highlight(elements.map((item) => item.id!).filter(Boolean));
-    window.parent.postMessage({ source: "uai", type: "selection", pane, path: getPanePath(pane), rect, elements }, location.origin);
+    completeSelection(pane, rect, [event.clientX, event.clientY], overlay!);
     start = null;
   });
   escapeHandler = escapeListener(pane);
   document.addEventListener("keydown", escapeHandler, true);
+}
+
+export function selectRect(pane: PaneName, rect: [number, number, number, number]): void {
+  completeSelection(pane, rect, [rect[0], rect[1]]);
+}
+
+function completeSelection(pane: PaneName, rect: [number, number, number, number], point: [number, number], layer?: HTMLElement): void {
+  let elements: ElementInfo[];
+  if (isClick(rect)) {
+    if (layer) layer.style.pointerEvents = "none";
+    const target = document.elementFromPoint(point[0], point[1])?.closest("[data-uai-id]");
+    if (layer) layer.style.pointerEvents = "auto";
+    elements = target ? [describeElement(target)] : [];
+  } else elements = pickElements(collectCandidates(), rect);
+  if (elements[0]?.id) highlight(elements.map((item) => item.id!).filter(Boolean));
+  window.parent.postMessage({ source: "uai", type: "selection", pane, path: getPanePath(pane), rect, elements }, location.origin);
 }
 
 function escapeListener(pane: PaneName): (event: KeyboardEvent) => void {

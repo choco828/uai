@@ -47,6 +47,8 @@ export class CanvasView {
     this.input = new CanvasInput(controller, {
       isToolActive: () => this.isToolActive() || this.tools.current !== "pointer",
       toolPointerDown: (event, stage) => this.tools.handlePointerDown(event, stage),
+      moveAdjustment: (start, ids, dx, dy, alt) => this.tools.moveAdjustment?.(start, ids, dx, dy, alt) ?? { dx, dy },
+      clearMoveGuides: () => this.tools.clearMoveGuides?.(),
       enterWindow: (pane) => this.enterWindow(pane),
       exitWindow: () => this.exitWindow(),
       fitAll: () => this.fitAll(),
@@ -57,6 +59,7 @@ export class CanvasView {
     this.input.install();
     this.tools.install();
     installExtras(controller, this.tools, this.toast);
+    this.tools.subscribe(() => this.render());
     installMenubar({
       undo: () => controller.undo(),
       redo: () => controller.redo(),
@@ -153,6 +156,7 @@ export class CanvasView {
     if (canvas) for (const renderer of this.tools.renderers) renderer(this.controller, canvas);
     renderLayerPanel(this.controller);
     renderPropertyPanel(this.controller);
+    for (const renderer of this.tools.propertyRenderers) renderer(this.controller);
   }
 
   private async persist(state: CanvasState): Promise<void> {

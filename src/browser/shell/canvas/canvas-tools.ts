@@ -1,4 +1,5 @@
 import type { CanvasController } from "./canvas-controller.js";
+import type { CanvasState } from "../../../shared/canvas-model.js";
 
 // キャンバスのツール(メモ・ペン・消しゴム)と、追加のオブジェクトの描画・右クリックの登録口。
 // メモ・画像・線はそれぞれ別のファイルで作り、ここに登録する(canvas-extras.ts から)。
@@ -24,6 +25,9 @@ export class CanvasTools {
   private handlers = new Map<CanvasTool, ToolPointerHandler>();
   readonly renderers: ExtraRenderer[] = [];
   readonly contextMenus: ExtraContextMenu[] = [];
+  readonly propertyRenderers: Array<(controller: CanvasController) => void> = [];
+  moveAdjustment?: (start: CanvasState, ids: string[], dx: number, dy: number, alt: boolean) => { dx: number; dy: number };
+  clearMoveGuides?: () => void;
 
   /**
    * @param onCanvasTool キャンバスのツールを選んだとき(iframe のツールを戻し、窓から出るため)
