@@ -16,6 +16,7 @@ export function objectLabel(object: CanvasObject): string {
     return text ? `メモ ${text}` : "メモ";
   }
   if (object.kind === "image") return "画像";
+  if (object.kind === "stroke") return "線";
   return typeof object.label === "string" ? object.label : object.id;
 }
 

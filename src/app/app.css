@@ -77,6 +77,15 @@ body[data-canvas-tool="note"] .stage,body[data-canvas-tool="note"] .stage *{curs
 .safe-safe{position:absolute;left:0;width:100%;height:0;pointer-events:none;opacity:.28;background:repeating-linear-gradient(45deg,#66a3ff,#66a3ff 4px,#000 4px,#000 8px)}.safe-safe.top{top:0}.safe-safe.bottom{bottom:0}
 .resize-handle{position:absolute;display:none;width:12px;height:12px;border:1.5px solid var(--uai-primary);border-radius:2px;background:#fff}
 .canvas-window.selected:not(.locked):not(.entered) .resize-handle{display:block}
+.canvas-stroke{position:absolute;left:0;top:0;transform-origin:0 0;overflow:visible}
+.canvas-stroke.selected{outline:1px solid var(--uai-primary);outline-offset:2px}
+.canvas-stroke svg{display:block;overflow:visible;pointer-events:none}
+.canvas-stroke path{pointer-events:stroke}
+.canvas-stroke.selected:not(.locked) .resize-handle{display:block}
+.canvas-selection-rect{position:absolute;z-index:50;border:1px solid var(--uai-primary);background:#66a3ff2e;pointer-events:none}
+.canvas-snap-guide{position:absolute;z-index:55;background:var(--uai-primary);pointer-events:none}
+.canvas-snap-guide.vertical{top:0;bottom:0;width:1px}
+.canvas-snap-guide.horizontal{left:0;right:0;height:1px}
 .resize-handle[data-handle="nw"]{left:-7px;top:-7px;cursor:nwse-resize}.resize-handle[data-handle="ne"]{right:-7px;top:-7px;cursor:nesw-resize}.resize-handle[data-handle="sw"]{left:-7px;bottom:-7px;cursor:nesw-resize}.resize-handle[data-handle="se"]{right:-7px;bottom:-7px;cursor:nwse-resize}
 
 /* 案カード */
@@ -110,6 +119,15 @@ body[data-canvas-tool="note"] .stage,body[data-canvas-tool="note"] .stage *{curs
 .property-title{grid-column:1 / -1;margin:0 0 2px;font-size:13px}
 .property-form label{display:contents}.property-form span{align-self:center;color:var(--uai-muted)}
 .property-form input,.property-form select{height:30px;min-width:0;border:1px solid var(--uai-border);border-radius:6px;background:#10141d;color:var(--uai-text);padding:0 8px;font:inherit}
+.pen-settings{padding:10px;border-top:1px solid var(--uai-border)}
+.pen-settings h3{margin:0 0 8px;font-size:13px}
+.pen-colors{display:flex;align-items:center;gap:6px}
+.pen-color{width:22px;height:22px;border:2px solid var(--uai-border);border-radius:50%;padding:0;cursor:pointer}
+.pen-color[aria-pressed="true"]{outline:2px solid var(--uai-primary);outline-offset:1px}
+.pen-colors input[type=color]{width:28px;height:28px;padding:2px;border:1px solid var(--uai-border);border-radius:5px;background:var(--uai-raised)}
+.pen-size{display:grid;grid-template-columns:40px minmax(0,1fr) 24px;align-items:center;gap:6px;margin-top:10px;color:var(--uai-muted)}
+.pen-size input{width:100%;accent-color:var(--uai-primary)}
+.pen-size output{text-align:right;color:var(--uai-text)}
 
 /* 右クリックメニューと確認 */
 .context-menu{position:fixed;z-index:70;min-width:220px;padding:6px;border:1px solid var(--uai-border);border-radius:8px;background:var(--uai-panel);box-shadow:0 12px 36px #0009}

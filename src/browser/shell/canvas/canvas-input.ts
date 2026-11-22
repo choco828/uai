@@ -20,6 +20,8 @@ export interface InputHooks {
   openContextMenu(id: string, x: number, y: number): void;
   /** キャンバスのツール(ペンなど)が pointerdown を処理したら true */
   toolPointerDown(event: PointerEvent, stage: HTMLElement): boolean;
+  moveAdjustment?(start: CanvasState, ids: string[], dx: number, dy: number, alt: boolean): { dx: number; dy: number };
+  clearMoveGuides?(): void;
 }
 
 type Gesture =
@@ -121,7 +123,8 @@ export class CanvasInput {
       if (!gesture.moved) document.querySelector<HTMLElement>("#stage")?.setPointerCapture(gesture.pointerId);
       gesture.moved = true;
       const zoom = this.controller.state.camera.zoom;
-      this.controller.preview(moveObjects(gesture.start, gesture.ids, dx / zoom, dy / zoom));
+      const delta = this.hooks.moveAdjustment?.(gesture.start, gesture.ids, dx / zoom, dy / zoom, event.altKey) ?? { dx: dx / zoom, dy: dy / zoom };
+      this.controller.preview(moveObjects(gesture.start, gesture.ids, delta.dx, delta.dy));
     } else {
       this.resizeTo(gesture, toCanvas(this.controller.state.camera, stagePoint(event)));
     }
@@ -143,6 +146,7 @@ export class CanvasInput {
     if (!gesture) return;
     this.gesture = null;
     if (stage.hasPointerCapture(event.pointerId)) stage.releasePointerCapture(event.pointerId);
+    this.hooks.clearMoveGuides?.();
     stage.classList.remove("panning");
     if (gesture.kind !== "pan") this.controller.commitFrom(gesture.start);
   }
