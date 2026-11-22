@@ -1,10 +1,16 @@
 import { reorder, setDevice, setLocked, setPosition, setScale, setVisible, type CanvasObject } from "../../../shared/canvas-model.js";
 import { setIcon } from "../icons.js";
 import type { CanvasController } from "./canvas-controller.js";
+import { textOf, updateFields } from "./canvas-extra-objects.js";
 
 /** レイヤーの表示名。後の段階でカードやメモが増えたら、ここに足す */
 export function objectLabel(object: CanvasObject): string {
   if (object.kind === "window") return object.id === "before" ? "変更前" : "変更後";
+  if (object.kind === "note") {
+    const text = textOf(object).slice(0, 12);
+    return text ? `メモ ${text}` : "メモ";
+  }
+  if (object.kind === "image") return "画像";
   return typeof object.label === "string" ? object.label : object.id;
 }
 
@@ -66,6 +72,7 @@ export function renderPropertyPanel(controller: CanvasController): void {
   form.className = "property-form";
   form.append(heading(objectLabel(object)));
   if (object.kind === "window") form.append(field("端末", deviceSelect(controller, object)));
+  if (object.kind === "note") form.append(field("色", noteColorSelect(controller, object)));
   form.append(
     field("倍率 %", numberInput("window-scale", Math.round(object.scale * 100), (value) => controller.apply(setScale(controller.state, object.id, value / 100)))),
     field("X", numberInput("window-x", Math.round(object.x), (value) => controller.apply(setPosition(controller.state, object.id, value, object.y)))),
@@ -99,4 +106,14 @@ function numberInput(id: string, value: number, onChange: (value: number) => voi
     if (Number.isFinite(next)) onChange(next);
   });
   return input;
+}
+
+const NOTE_COLORS: ReadonlyArray<[string, string]> = [["yellow", "黄"], ["blue", "青"], ["green", "緑"], ["pink", "ピンク"]];
+
+function noteColorSelect(controller: CanvasController, object: CanvasObject): HTMLSelectElement {
+  const select = document.createElement("select");
+  select.id = "note-color";
+  for (const [value, label] of NOTE_COLORS) select.append(new Option(label, value, false, object.color === value));
+  select.addEventListener("change", () => controller.apply(updateFields(controller.state, object.id, { color: select.value })));
+  return select;
 }
