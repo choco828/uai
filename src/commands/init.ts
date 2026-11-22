@@ -76,7 +76,7 @@ async function updateAgentGuide(root: string, agent: "claude" | "codex" | "gener
   }
   const begin = "<!-- UAI:BEGIN -->";
   const end = "<!-- UAI:END -->";
-  const guide = `${begin}\n${agentGuide()}\n${end}`;
+  const guide = `${begin}\n${agentGuide(agent)}\n${end}`;
   const start = text.indexOf(begin);
   const finish = text.indexOf(end);
   let next: string;
@@ -85,22 +85,35 @@ async function updateAgentGuide(root: string, agent: "claude" | "codex" | "gener
   await writeFile(path, next, "utf8");
 }
 
-function agentGuide(): string {
+function agentGuide(agent: "claude" | "codex" | "generic"): string {
+  const boardTools = agent === "generic"
+    ? "- CLI で案くらべ: `uai board list`、`uai board show <お題>`、`uai variant add <お題> <フォルダ> --model <モデル名> --effort <エフォート>`、`uai variant update <お題> <文字> [<フォルダ>] [--model <モデル名>] [--effort <エフォート>`"
+    : "- MCP の案くらべ: `uai_board_list`、`uai_board_show`、`uai_variant_add`、`uai_variant_update`";
+  const toolList = agent === "generic"
+    ? "- CLI で案くらべ操作: `uai board list`、`uai board show <お題>`、`uai variant add <お題> <フォルダ> --model <モデル名> --effort <エフォート>`、`uai variant update <お題> <文字> [<フォルダ>] [--model <モデル名>] [--effort <エフォート>`"
+    : "- MCP ツール一覧: `uai_open`、`uai_status`、`uai_copy_after_to_before`、`uai_copy_before_to_after`、`uai_get_instructions`、`uai_set_instruction_status`、`uai_board_list`、`uai_board_show`、`uai_variant_add`、`uai_variant_update`、`uai_port_queue`、`uai_port_diff`、`uai_mark_ported`、`uai_verify_mapping`、`uai_compare_real`、`uai_list_scenarios`、`uai_save_scenario`、`uai_evaluate`、`uai_get_report`、`uai_get_debug_values`";
   return `# UAI の使い方
 
-UAI は、変更前と変更後の 2 つのモックを並べて比べるツールです。
-- 変更前: \`.uai/before/\`
-- 変更後: \`.uai/prototype/\`(正本。採用するとこちらが実アプリへ移植される)
-
-どちらのフォルダも直接編集してかまいません。保存すると UAI の画面に自動で反映されます。
-対照実験として、比べたい 2 案をそれぞれのフォルダに作ってください。最初のモックを作り直すときは、両方を直してかまいません。
-
+UAI は 1 枚のキャンバスです。変更前の窓(\`.uai/before/\`)と変更後の窓(\`.uai/prototype/\`、正本)を自由に動かして比べます。
+採用は人が窓の右クリックから選びます。AI が採用しません。
 - 変更後を変更前にそろえたいとき: \`uai_copy_after_to_before\`
-- 変更前を変更後にそろえたいとき: \`uai_copy_before_to_after\`
+- 変更前に戻したいとき: \`uai_copy_before_to_after\`
 - 上書きされた側は \`.uai/backups/\` に退避されます。
 - モックの約束事は \`.uai/prototype/UAI_CONVENTIONS.md\` を確認してください。
 - 人に見せるときは \`uai_open\` を呼んでください。
-- MCP ツール一覧: \`uai_open\`、\`uai_status\`、\`uai_copy_after_to_before\`、\`uai_copy_before_to_after\`、\`uai_get_instructions\`、\`uai_set_instruction_status\`、\`uai_port_queue\`、\`uai_port_diff\`、\`uai_mark_ported\`、\`uai_verify_mapping\`、\`uai_compare_real\`、\`uai_list_scenarios\`、\`uai_save_scenario\`、\`uai_evaluate\`、\`uai_get_report\`、\`uai_get_debug_values\`
+${boardTools}
+${toolList}
+
+## 案くらべ
+- 人が変更後の窓で要素を右クリックし「この部品でお題を作る」と、キャンバスの下に原案のカードとお題の列ができます。
+- 利用者が agy など別の AI に依頼文を渡して案を作ります。UAI は AI を選んだり起動したりしません。
+- AI がやること:
+  1. ${agent === "generic" ? "`uai board show <お題>`" : "`uai_board_show`"}で、お題の対象 ID、原案、トークン、カードごとの指示を読む。
+  2. 作業フォルダに \`part.html\` / \`part.css\` / \`part.js\` を作る。
+  3. ${agent === "generic" ? "`uai variant add <お題> <フォルダ> --model <モデル名> --effort <エフォート>`" : "`uai_variant_add`"}で案を置く。model と effort には自分のモデル名とエフォートを正直に書く。
+  4. カードの指示があれば反映し、${agent === "generic" ? "`uai variant update`" : "`uai_variant_update`"}で案を更新し、指示の状態を done にする。
+- \`.uai/prototype/\` は案を置く場所ではないので、直接直さない。
+- 案の決まり: \`part.html\` はルート要素 1 つだけで、そのルートに対象の \`data-uai-id\` を付ける。CSS セレクタは \`[data-uai-id="<対象>"]\` で始める。新しい色や値はルート要素の上で CSS 変数として定義し、\`tokens.css\` に触らない。
 
 ## デバッグ用ミニウィンドウ
 - 演出の確認用ボタンや、調整したい数値（揺れの強さ、時間など）はモックの \`uai.panel()\` APIでミニウィンドウに出す。

@@ -60,3 +60,25 @@ test("お題を作りカードで案を試して書き込んで削除できる",
   await page.getByRole("button", { name: "削除する" }).click();
   await expect(page.locator('.canvas-card[data-object="card:hpbar:B"]')).toHaveCount(0);
 });
+
+test("カードに入ってバケツで塗るとカードの未送信になる", async ({ page }) => {
+  await enterWindow(page, "after");
+  await page.frameLocator("#after-frame").locator('[data-uai-id="hud.hpbar"]').click({ button: "right" });
+  await page.getByRole("menuitem", { name: "この部品でお題を作る" }).click();
+  await page.getByPlaceholder("hpbar").fill("hpbar");
+  await page.getByRole("button", { name: "作成" }).click();
+
+  const card = page.locator('.canvas-card[data-object="card:hpbar:original"]');
+  await card.dblclick();
+  await page.locator("#bucket-mode").click();
+  await card.frameLocator("iframe").locator('[data-uai-id="hud.hpbar"]').click();
+
+  await expect.poll(async () => {
+    const result = await page.evaluate(async () => {
+      const response = await fetch("/api/instructions");
+      const instructions = await response.json() as Array<{ status: string; screen: string }>;
+      return instructions.filter((item) => item.status === "draft" && item.screen === "card:hpbar:original").length;
+    });
+    return result;
+  }).toBeGreaterThan(0);
+});

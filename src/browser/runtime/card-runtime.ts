@@ -2,6 +2,9 @@ import type { UaiMessage } from "../../shared/protocol.js";
 import { isUaiMessage } from "../../shared/protocol.js";
 import { applyAnimationRate, resumeAnimations, animationMax } from "./animation-control.js";
 import { handleDebugMessage } from "./debug-bridge.js";
+import { enterBucketMode, exitBucketMode, setBucketConfig, applyEdit as applyBucketEdit } from "./bucket.js";
+import { enterMoveMode, exitMoveMode, applyEdit as applyMoveEdit } from "./move.js";
+import type { Edit } from "../../shared/edits.js";
 
 const script = Array.from(document.scripts).find((item) => item.dataset.uaiCard);
 const card = script?.dataset.uaiCard;
@@ -30,6 +33,19 @@ if (card) {
     if (!isUaiMessage(message.data)) return;
     const data = message.data;
     if (data.type === "debugInvoke") handleDebugMessage(data);
+    if (data.type === "setMode") {
+      exitBucketMode();
+      exitMoveMode();
+      if (data.mode === "bucket") enterBucketMode("after");
+      if (data.mode === "move") enterMoveMode("after");
+    }
+    if (data.type === "bucketConfig") setBucketConfig({ color: data.color, property: data.property, scope: data.scope, eyedropper: data.eyedropper });
+    if (data.type === "applyEdits") {
+      for (const edit of data.edits as Edit[]) {
+        applyBucketEdit(edit);
+        applyMoveEdit(edit);
+      }
+    }
     if (data.type === "setRate") { rate = data.rate; applyAnimationRate(rate, paused); }
     if (data.type === "pause") { paused = true; applyAnimationRate(rate, paused); }
     if (data.type === "play") { paused = false; resumeAnimations(); }

@@ -9,7 +9,8 @@ export class ToolModeController {
   private palette: BucketPalette;
 
   constructor(private readonly panel: InstructionsPanel, private readonly sendTo: (pane: PaneName, message: UaiMessage) => void,
-    private readonly onToolEnter?: (pane: PaneName) => void) {
+    private readonly onToolEnter?: (pane: PaneName) => void,
+    private readonly getEnteredCardId?: () => string | null) {
     this.palette = new BucketPalette(sendTo);
     document.querySelector("#object-mode")?.addEventListener("click", () => this.enter("normal"));
     document.addEventListener("keydown", (event) => {
@@ -32,6 +33,17 @@ export class ToolModeController {
 
   restore(pane: PaneName): void {
     if (this.mode !== "normal") this.sendTo(pane, { source: "uai", type: "setMode", pane, mode: this.mode });
+  }
+
+  restoreCard(card: string): void {
+    if (this.mode === "normal") return;
+    const frame = document.querySelector<HTMLIFrameElement>(`.canvas-card[data-object="${CSS.escape(card)}"] iframe`);
+    frame?.contentWindow?.postMessage({ source: "uai", type: "setMode", pane: "after", mode: this.mode }, location.origin);
+  }
+
+  /** カードには覆いがあり、操作を受けるのは入っているカードだけなので、全カードに同じモードを送る(出たカードにモードが残らないように) */
+  private sendToCards(message: UaiMessage): void {
+    document.querySelectorAll<HTMLIFrameElement>(".canvas-card iframe").forEach((frame) => frame.contentWindow?.postMessage(message, location.origin));
   }
 
   handleSelection(pane: PaneName, path: string, rect: [number, number, number, number], elements: import("../../shared/describe.js").ElementInfo[]): void {
@@ -62,6 +74,7 @@ export class ToolModeController {
     if (next !== "normal") this.onToolEnter?.("after");
     this.sendTo("before", { source: "uai", type: "setMode", pane: "before", mode: next });
     this.sendTo("after", { source: "uai", type: "setMode", pane: "after", mode: next });
+    this.sendToCards({ source: "uai", type: "setMode", pane: "after", mode: next });
   }
 
   private sendPaletteConfig(): void {
@@ -72,5 +85,6 @@ export class ToolModeController {
     for (const pane of ["before", "after"] as const) {
       this.sendTo(pane, { source: "uai", type: "bucketConfig", pane, color, property, scope, eyedropper });
     }
+    this.sendToCards({ source: "uai", type: "bucketConfig", pane: "after", color, property, scope, eyedropper });
   }
 }

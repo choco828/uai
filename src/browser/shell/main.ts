@@ -10,6 +10,7 @@ import { Recorder } from "./recorder.js";
 import { PortBadge } from "./port-badge.js";
 import { DebugWindows } from "./debug-windows.js";
 import { CanvasView } from "./canvas/canvas-view.js";
+import { cardIdOfWindow } from "./canvas/cards.js";
 import { decorateIcons } from "./icons.js";
 import { installTooltips } from "./tooltip.js";
 
@@ -97,7 +98,7 @@ const instructionsPanel: InstructionsPanel = new InstructionsPanel(showToast, ()
 const toolMode: ToolModeController = new ToolModeController(instructionsPanel, sendTo, (pane) => {
   canvas.tools.set("pointer");
   canvas.enterIfNone(pane);
-});
+}, () => canvas.getEnteredCardId());
 canvas.onWindowExit(() => toolMode.reset());
 canvas.onCanvasToolSelected(() => toolMode.reset());
 const recorder = new Recorder(showToast, (pane) => canvas.getDevice(pane));
@@ -114,6 +115,8 @@ window.addEventListener("message", (message: MessageEvent) => {
   recorder.observe(data);
   if (data.type === "cardReady") {
     canvas.handleCardReady(data.card);
+    toolMode.restoreCard(data.card);
+    void editRelay.applyOnCardReady(data.card);
     sendTo("after", { source: "uai", type: "setRate", pane: "after", rate: shellState.rate });
     if (shellState.paused) sendTo("after", { source: "uai", type: "pause", pane: "after" });
     void sendDebugValuesToCard();
@@ -143,6 +146,12 @@ window.addEventListener("message", (message: MessageEvent) => {
   if (data.type === "selection") toolMode.handleSelection(data.pane, data.path, data.rect, data.elements);
   if (data.type === "selectCancel") toolMode.handleCancel(data.pane);
   if (data.type === "edit") {
+    const card = cardIdOfWindow(message.source);
+    if (card) {
+      void editRelay.postEdit("after", card, data.edit, data.elements, card);
+      instructionsPanel.reveal();
+      return;
+    }
     const frame = document.querySelector(`#${data.pane}-frame`) as HTMLIFrameElement;
     void editRelay.postEdit(data.pane, frame.dataset.currentPath || "index.html", data.edit, data.elements);
     instructionsPanel.reveal();

@@ -81,6 +81,11 @@ export class CanvasView {
 
   isEntered(): boolean { return Boolean(this.controller?.entered); }
 
+  getEnteredCardId(): string | null {
+    const entered = this.controller?.entered;
+    return entered?.startsWith("card:") ? entered : null;
+  }
+
   enterWindow(id: string): void {
     this.controller?.select([id]);
     this.controller?.enter(id);

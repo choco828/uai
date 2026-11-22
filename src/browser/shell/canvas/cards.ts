@@ -4,6 +4,7 @@ import type { CanvasController } from "./canvas-controller.js";
 import { confirmPopover, showContextMenu, promptPopover, type MenuItem } from "./popup.js";
 import { applyLayerAction } from "./canvas-input.js";
 import { setLocked, setVisible } from "../../../shared/canvas-model.js";
+import { buildCardRequestText } from "../../../shared/card-request.js";
 
 export interface BoardInfo {
   name: string;
@@ -16,11 +17,20 @@ export interface BoardInfo {
   variants: Array<{ letter: string; model: string; effort: string; createdAt: string; updatedAt?: string; adopted: boolean }>;
 }
 
+export function cardIdOfWindow(source: MessageEventSource | null): string | undefined {
+  if (!source) return undefined;
+  for (const frame of Array.from(document.querySelectorAll<HTMLIFrameElement>(".canvas-card iframe"))) {
+    if (frame.contentWindow === source) return frame.closest<HTMLElement>(".canvas-card")?.dataset.object;
+  }
+  return undefined;
+}
+
 export class BoardCards {
   private boards: BoardInfo[] = [];
   private cardSizes = new Map<string, { width: number; height: number }>();
   private previousTrials: Record<string, string> = {};
   private refreshTimer: number | undefined;
+  private cardInstructionCounts = new Map<string, number>();
 
   constructor(private readonly controller: CanvasController, private readonly sendTo: (pane: "after", message: UaiMessage) => void,
     private readonly toast: (message: string) => void) {}
@@ -36,9 +46,15 @@ export class BoardCards {
 
   async refresh(): Promise<void> {
     try {
-      const response = await fetch("/api/boards");
-      if (!response.ok) throw new Error("お題一覧を取得できませんでした");
-      this.boards = await response.json() as BoardInfo[];
+      const [boardsResponse, instructionsResponse] = await Promise.all([fetch("/api/boards"), fetch("/api/instructions")]);
+      if (!boardsResponse.ok || !instructionsResponse.ok) throw new Error("お題一覧を取得できませんでした");
+      this.boards = await boardsResponse.json() as BoardInfo[];
+      const instructions = await instructionsResponse.json() as Array<{ status: string; screen: string }>;
+      this.cardInstructionCounts.clear();
+      for (const instruction of instructions) {
+        if (!instruction.screen.startsWith("card:") || !["draft", "pending"].includes(instruction.status)) continue;
+        this.cardInstructionCounts.set(instruction.screen, (this.cardInstructionCounts.get(instruction.screen) || 0) + 1);
+      }
       this.syncObjects();
       this.syncTrials();
       this.render();
@@ -313,6 +329,7 @@ export class BoardCards {
     const object = findObject(this.controller.state, id);
     if (!object) return;
     const items: MenuItem[] = [
+      { label: "この案をもとに頼む文をコピー", action: () => { void this.copyRequest(board.name, letter); } },
       { label: "前面へ", key: "Ctrl+]", action: () => applyLayerAction(this.controller, "forward") },
       { label: "背面へ", key: "Ctrl+[", action: () => applyLayerAction(this.controller, "backward") },
       { label: "最前面へ", key: "Ctrl+Shift+]", action: () => applyLayerAction(this.controller, "front") },
@@ -326,6 +343,17 @@ export class BoardCards {
       items.push({ label: "この案を削除", separatorBefore: true, action: () => confirmPopover("案を削除するとフォルダごと消えます。キャンバスの削除は元に戻せません。", "削除する", () => { void this.deleteVariant(board.name, letter); }) });
     }
     showContextMenu(event.clientX, event.clientY, items);
+  }
+
+  private async copyRequest(board: string, letter: string): Promise<void> {
+    const id = `card:${board}:${letter}`;
+    const text = buildCardRequestText(board, letter, this.cardInstructionCounts.get(id) || 0);
+    try {
+      await navigator.clipboard.writeText(text);
+      this.toast("依頼文をコピーしました");
+    } catch {
+      this.toast("依頼文をコピーできませんでした");
+    }
   }
 
   private async deleteVariant(board: string, letter: string): Promise<void> {

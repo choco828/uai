@@ -2,6 +2,7 @@ import { findProjectRoot } from "../core/paths.js";
 import { addVariant, listBoards, readBoard, updateVariant } from "../core/boards/store.js";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { readInstructions } from "../core/instructions.js";
 
 export async function mcpBoardList(cwd: string): Promise<unknown> {
   const root = findProjectRoot(cwd);
@@ -21,11 +22,17 @@ export async function mcpBoardShow(cwd: string, boardName: string): Promise<unkn
   try { tokensCss = await readFile(join(prototype, "tokens.css"), "utf8"); } catch { tokensCss = ""; }
   const tokens = Array.from(tokensCss.matchAll(/--([A-Za-z0-9_-]+)\s*:\s*([^;]+);/g)).map((match) => ({ name: `--${match[1]}`, value: match[2].trim() }));
   const original = await readFile(join(root, ".uai", "boards", board.name, "original", "part.html"), "utf8");
+  const instructions = await readInstructions(root);
+  const cardInstructions = (letter: string) => instructions
+    .filter((item) => item.screen === `card:${board.name}:${letter}` && ["draft", "pending", "in_progress"].includes(item.status))
+    .map(({ id, status, comment, edit }) => ({ id, status, comment, edit }));
   return {
     name: board.name, target: board.target, screen: board.screen, width: board.width, height: board.height,
-    original: { html: original }, stylesheets, tokens,
-    variants: board.variants.map(({ letter, model, effort, adopted }) => ({ letter, model, effort, adopted })),
-    rules: "part.html はルート要素が 1 つだけで、ルートに対象の data-uai-id を付けてください。CSS はルート要素の data-uai-id セレクタから始め、@import は不可です。新しい色はルート要素の上で CSS 変数として定義し、tokens.css には触らないでください。置き方: uai variant add <お題> <フォルダ> --model <モデル名> --effort <エフォート>"
+    original: { html: original, instructions: cardInstructions("original") }, stylesheets, tokens,
+    variants: board.variants.map(({ letter, model, effort, adopted }) => ({
+      letter, model, effort, adopted, instructions: cardInstructions(letter)
+    })),
+    rules: "part.html はルート要素が 1 つだけで、ルートに対象の data-uai-id を付けてください。CSS はルート要素の data-uai-id セレクタから始め、@import は不可です。新しい色はルート要素の上で CSS 変数として定義し、tokens.css には触らないでください。カードに指示があれば、それを反映して uai variant update で案を直し、指示の状態を done にする(uai_set_instruction_status)。置き方: uai variant add <お題> <フォルダ> --model <モデル名> --effort <エフォート>"
   };
 }
 
