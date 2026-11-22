@@ -17,6 +17,7 @@ async function placeNote(page: Page): Promise<void> {
 
 test.beforeEach(async ({ page }) => {
   await rm(join(root, ".uai", "canvas.json"), { force: true });
+  await rm(join(root, ".uai", "boards"), { recursive: true, force: true });
   await rm(join(root, ".uai", "instructions.json"), { force: true });
   await writeFile(join(root, ".uai", "prototype", "index.html"), '<html lang="ja"><body><main><button data-uai-id="note.button">ボタン</button></main></body></html>');
   await resetBefore(root);

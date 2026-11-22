@@ -1,9 +1,12 @@
 import { expect, test } from "@playwright/test";
 import { rm } from "node:fs/promises";
-import { resolve } from "node:path";
+import { join } from "node:path";
+
+const root = process.env.UAI_E2E_ROOT as string;
 
 test.beforeEach(async () => {
-  await rm(resolve(process.cwd(), ".uai", "canvas.json"), { force: true });
+  await rm(join(root, ".uai", "canvas.json"), { force: true });
+  await rm(join(root, ".uai", "boards"), { recursive: true, force: true });
 });
 
 test.beforeEach(async ({ page }) => {
@@ -69,7 +72,7 @@ test("変更後を囲んだ線から指示範囲を選ぶ", async ({ page }) => 
   await page.mouse.move(left, bottom);
   await page.mouse.move(left, top);
   await page.mouse.up();
-  const path = page.locator(".canvas-stroke path");
+  const path = page.locator(".canvas-stroke path:not(.stroke-hit)");
   const line = await path.boundingBox();
   if (!line) throw new Error("囲み線が見つかりません");
   await page.mouse.click(line.x + line.width / 2, line.y, { button: "right" });

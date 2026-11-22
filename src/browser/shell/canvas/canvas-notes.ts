@@ -106,7 +106,16 @@ export function installNotes(controller: CanvasController, tools: CanvasTools, t
 
   tools.renderers.push(render);
 
+  // 編集中にメモの外を押したら編集を終える(キャンバスの操作が既定の動作を止めると、blur が起きないため)
+  document.addEventListener("pointerdown", (event) => {
+    if (!editingId) return;
+    const entry = elements.get(editingId);
+    if (entry && !entry.content.contains(event.target as Node)) finishEdit();
+  }, true);
+
   tools.onPointerDown("note", (event) => {
+    // 既定の動作を止める。止めないと、続く mousedown でフォーカスが背景に移り、置いた直後に編集が終わってしまう
+    event.preventDefault();
     const point = toCanvas(controller.state.camera, stagePoint(event));
     const note: CanvasObject = {
       id: newObjectId("note"), kind: "note", x: Math.round(point.x), y: Math.round(point.y), scale: 1,

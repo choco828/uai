@@ -175,6 +175,12 @@ socket.addEventListener("message", (event) => {
   }
 });
 
+// iframe の読み込みは、メッセージを受け取る準備ができてから始める。
+// HTML に src を書くと、iframe のほうが先にデバッグ窓などの知らせを送ってしまい、取りこぼすため
+for (const frame of Array.from(document.querySelectorAll<HTMLIFrameElement>("iframe[data-src]"))) {
+  if (!frame.getAttribute("src") && frame.dataset.src) frame.src = frame.dataset.src;
+}
+
 window.addEventListener("uai-scenarios-changed", () => { void reportPanel.refreshScenarios(); });
 canvas.start().catch((cause) => showToast(cause instanceof Error ? cause.message : "キャンバスを開始できませんでした"));
 refreshState().catch((cause) => showToast(cause instanceof Error ? cause.message : "画面状態を取得できませんでした"));

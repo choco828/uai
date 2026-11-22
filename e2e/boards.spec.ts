@@ -71,7 +71,10 @@ test("カードに入ってバケツで塗るとカードの未送信になる",
   const card = page.locator('.canvas-card[data-object="card:hpbar:original"]');
   await card.dblclick();
   await page.locator("#bucket-mode").click();
-  await card.frameLocator("iframe").locator('[data-uai-id="hud.hpbar"]').click();
+  // バケツの層がクリックを受けるので、要素の位置を座標でクリックする
+  const box = await card.frameLocator("iframe").locator('[data-uai-id="hud.hpbar"]').boundingBox();
+  if (!box) throw new Error("カードの中の要素を取得できませんでした");
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
 
   await expect.poll(async () => {
     const result = await page.evaluate(async () => {

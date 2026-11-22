@@ -217,7 +217,12 @@ class CanvasStrokes {
     path.setAttribute("stroke-linecap", "round");
     path.setAttribute("stroke-linejoin", "round");
     path.setAttribute("fill", "none");
-    svg.append(path);
+    // 細い線でもクリック・右クリックしやすいよう、見えない太い線を下に敷いて当たり判定にする
+    const hit = path.cloneNode() as SVGPathElement;
+    hit.setAttribute("class", "stroke-hit");
+    hit.setAttribute("stroke", "transparent");
+    hit.setAttribute("stroke-width", String(object.size + 14 / Math.max(this.controller.state.camera.zoom, 0.05)));
+    svg.append(hit, path);
     return svg;
   }
 
