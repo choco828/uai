@@ -18,6 +18,8 @@ export interface InputHooks {
   fitAll(): void;
   resetZoom(): void;
   openContextMenu(id: string, x: number, y: number): void;
+  /** キャンバスのツール(ペンなど)が pointerdown を処理したら true */
+  toolPointerDown(event: PointerEvent, stage: HTMLElement): boolean;
 }
 
 type Gesture =
@@ -77,6 +79,7 @@ export class CanvasInput {
       return;
     }
     if (event.button !== 0) return;
+    if (this.hooks.toolPointerDown(event, stage)) return;
     const target = event.target as HTMLElement;
     const handle = target.closest<HTMLElement>("[data-handle]");
     const id = target.closest<HTMLElement>("[data-object]")?.dataset.object;

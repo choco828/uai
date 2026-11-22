@@ -34,6 +34,10 @@ const PATHS: Record<string, string> = {
   front: '<rect x="9" y="9" width="11" height="11" rx="1" fill="currentColor" fill-opacity=".35"/><path d="M15 5H5v10"/>',
   back: '<rect x="4" y="4" width="11" height="11" rx="1"/><path d="M9 19h11V9"/>',
   dropper: '<path d="M14 4l6 6-2 2-6-6z"/><path d="M13 7l-8 8v4h4l8-8"/>',
+  pen: '<path d="M4 20l1-5L16 4l4 4L9 19z"/><path d="M14 6l4 4"/>',
+  eraser: '<path d="M8 20h12"/><path d="M4 15l9-9 6 6-7 7H7z"/><path d="M9 10l6 6"/>',
+  note: '<path d="M5 4h14v11l-5 5H5z"/><path d="M14 20v-5h5"/>',
+  image: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-9 8"/>',
   zoom: '<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>'
 };
 

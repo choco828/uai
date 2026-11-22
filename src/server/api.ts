@@ -13,6 +13,9 @@ import { readDebugValues, writeDebugValues } from "../core/debug-values.js";
 import type { DebugValues } from "../shared/debug.js";
 import { readCanvas, writeCanvas } from "../core/canvas-store.js";
 import { handleBoardsApi } from "./api-boards.js";
+import { MAX_CANVAS_ASSET_BYTES, isCanvasAssetName, saveCanvasAsset } from "../core/canvas-assets.js";
+import { getPaths } from "../core/paths.js";
+import { isSafePath, serveStaticFile } from "./static.js";
 
 export async function handleApi(request: IncomingMessage, response: ServerResponse, root: string, url: URL, broadcast: (message: object) => void): Promise<boolean> {
   if (await handleBoardsApi(request, response, root, url, broadcast)) return true;
@@ -35,6 +38,32 @@ export async function handleApi(request: IncomingMessage, response: ServerRespon
     }
   }
   if (url.pathname === "/api/health" && request.method === "GET") return json(response, 200, { ok: true });
+  if (url.pathname === "/api/canvas-assets" && request.method === "POST") {
+    try {
+      const bytes = await readBinary(request, MAX_CANVAS_ASSET_BYTES);
+      const asset = await saveCanvasAsset(root, bytes, request.headers["content-type"]);
+      return json(response, 200, { url: asset.url });
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : "画像を保存できませんでした";
+      if (message.includes("画像")) return json(response, 400, { ok: false, error: message });
+      return jsonError(response, cause);
+    }
+  }
+  if (url.pathname.startsWith("/canvas-assets/") && request.method === "GET") {
+    const name = url.pathname.slice("/canvas-assets/".length);
+    const directory = getPaths(root).canvasAssets;
+    if (!isCanvasAssetName(name) || !isSafePath(directory, name)) {
+      response.writeHead(404, { "content-type": "text/plain; charset=utf-8" });
+      response.end("ファイルが見つかりません");
+      return true;
+    }
+    const served = await serveStaticFile(response, directory, name);
+    if (!served) {
+      response.writeHead(404, { "content-type": "text/plain; charset=utf-8" });
+      response.end("ファイルが見つかりません");
+    }
+    return true;
+  }
   if (url.pathname === "/api/canvas" && request.method === "GET") {
     try { return json(response, 200, { canvas: await readCanvas(root) }); }
     catch (cause) { return jsonError(response, cause); }
@@ -186,6 +215,18 @@ async function readUnknownJson(request: IncomingMessage): Promise<unknown> {
   }
   if (!text) return {};
   try { return JSON.parse(text) as unknown; } catch { throw new Error("リクエストの JSON が正しくありません"); }
+}
+
+async function readBinary(request: IncomingMessage, limit: number): Promise<Buffer> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of request) {
+    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as Uint8Array);
+    size += buffer.length;
+    if (size > limit) throw new Error("画像が大きすぎます(10MB まで)");
+    chunks.push(buffer);
+  }
+  return Buffer.concat(chunks);
 }
 
 export function json(response: ServerResponse, status: number, value: unknown): boolean {

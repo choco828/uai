@@ -17,6 +17,7 @@ export interface UaiPaths {
   gitignore: string;
   adopted: string;
   canvas: string;
+  canvasAssets: string;
 }
 
 export function findProjectRoot(cwd: string): string | null {
@@ -46,6 +47,7 @@ export function getPaths(root: string): UaiPaths {
     debugValues: join(uai, "debug-values.json"),
     gitignore: join(uai, ".gitignore"),
     adopted: join(uai, "adopted"),
-    canvas: join(uai, "canvas.json")
+    canvas: join(uai, "canvas.json"),
+    canvasAssets: join(uai, "canvas-assets")
   };
 }
