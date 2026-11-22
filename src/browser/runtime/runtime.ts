@@ -7,6 +7,7 @@ import { enterMoveMode, exitMoveMode, isMoveMode, applyEdit as applyMoveEdit } f
 import type { Edit } from "../../shared/edits.js";
 import { installViewInput } from "./view-input.js";
 import { handleDebugMessage, installDebugBridge } from "./debug-bridge.js";
+import { applyAnimationRate, resumeAnimations, animationMax } from "./animation-control.js";
 
 const paneElement = Array.from(document.scripts).find((script) => script.dataset.uaiPane) as HTMLScriptElement | undefined;
 const pane = paneElement?.dataset.uaiPane as PaneName | undefined;
@@ -17,6 +18,7 @@ if (pane) {
   let paused = false;
   let lastStart = 0;
   let startGroup: Animation[] = [];
+  const triedParts = new Map<string, { element: Element; style: HTMLStyleElement | null; script: HTMLScriptElement | null; disabled: HTMLLinkElement[] }>();
 
   function send(message: UaiMessage): void {
     window.parent.postMessage(message, location.origin);
@@ -116,23 +118,10 @@ if (pane) {
   }, true);
 
   function applyToNew(): void {
-    for (const animation of document.getAnimations()) {
-      animation.playbackRate = rate;
-      if (paused) animation.pause();
-    }
+    applyAnimationRate(rate, paused);
   }
   function resumeAll(): void {
-    for (const animation of document.getAnimations()) {
-      if (animation.playState === "paused") animation.play();
-    }
-  }
-  function animationMax(group: Animation[]): number {
-    let maxMs = 0;
-    for (const animation of group) {
-      const end = animation.effect?.getComputedTiming().endTime;
-      if (typeof end === "number") maxMs = Math.max(maxMs, end);
-    }
-    return maxMs;
+    resumeAnimations();
   }
   function reportAnimations(): void {
     send({ source: "uai", type: "animations", pane: currentPane, maxMs: animationMax(startGroup.length ? startGroup : document.getAnimations()) });
@@ -213,11 +202,55 @@ if (pane) {
     setTimeout(() => toast.remove(), 2000);
   }
 
+  function untryPart(board: string): void {
+    const saved = triedParts.get(board);
+    if (!saved) return;
+    const current = document.querySelector(`[data-uai-id="${CSS.escape(saved.element.getAttribute("data-uai-id") || "")}"]`);
+    current?.replaceWith(saved.element);
+    saved.style?.remove();
+    saved.script?.remove();
+    for (const link of saved.disabled) link.disabled = false;
+    triedParts.delete(board);
+  }
+
+  function tryPart(board: string, target: string, html: string, css: string, js: string): void {
+    untryPart(board);
+    const escaped = target.replace(/["\\]/g, "\\$&");
+    const element = document.querySelector(`[data-uai-id="${escaped}"]`);
+    if (!element) {
+      send({ source: "uai", type: "tryFailed", pane: "after", board, reason: "対象の要素が見つかりません" });
+      return;
+    }
+    const template = document.createElement("template");
+    template.innerHTML = html;
+    element.replaceWith(template.content);
+    let style: HTMLStyleElement | null = null;
+    if (css) {
+      style = document.createElement("style");
+      style.dataset.uaiTry = board;
+      style.textContent = css;
+      document.head.append(style);
+    }
+    let script: HTMLScriptElement | null = null;
+    if (js) {
+      script = document.createElement("script");
+      script.dataset.uaiTry = board;
+      script.textContent = js;
+      document.body.append(script);
+    }
+    // 前に書き込んだ同じお題の CSS が残っていると見た目が混ざるので、試している間は止める
+    const disabled = Array.from(document.querySelectorAll<HTMLLinkElement>(`link[data-uai-part="${CSS.escape(board)}"]`)).filter((link) => !link.disabled);
+    for (const link of disabled) link.disabled = true;
+    triedParts.set(board, { element, style, script, disabled });
+  }
+
   addEventListener("message", (message: MessageEvent) => {
     if (!isUaiMessage(message.data)) return;
     const data = message.data;
-    if (data.pane !== currentPane) return;
+    if ("pane" in data && data.pane !== currentPane) return;
     handleDebugMessage(data);
+    if (data.type === "tryPart") tryPart(data.board, data.target, data.html, data.css, data.js);
+    if (data.type === "untryPart") untryPart(data.board);
     if (data.type === "replay") replay(data.event);
     if (data.type === "navigate") location.href = new URL(`/pane/${currentPane}/${data.path}`, location.origin).href;
     if (data.type === "setRate") { rate = data.rate; applyToNew(); }
@@ -267,6 +300,27 @@ if (pane) {
   });
 
   addEventListener("hashchange", () => send({ source: "uai", type: "navigated", pane: currentPane, path: getPanePath() }));
+  if (currentPane === "after") {
+    document.addEventListener("contextmenu", (event) => {
+      if (isSelecting() || isBucketMode() || isMoveMode()) return;
+      const target = event.target instanceof Element ? event.target : null;
+      const element = target?.closest("[data-uai-id]");
+      if (!element) return;
+      event.preventDefault();
+      const rect = element.getBoundingClientRect();
+      send({
+        source: "uai",
+        type: "partMenu",
+        pane: "after",
+        id: element.getAttribute("data-uai-id") || "",
+        path: getPanePath(),
+        x: event.clientX,
+        y: event.clientY,
+        width: rect.width,
+        height: rect.height
+      });
+    });
+  }
   send({ source: "uai", type: "navigated", pane: currentPane, path: getPanePath() });
   installViewInput(currentPane, send);
   reportReady();

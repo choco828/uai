@@ -3,7 +3,7 @@ import {
   addObject, bringForward, bringToFront, commit, createHistory, defaultCanvas, findObject, fitAll,
   HISTORY_LIMIT, moveObjects, panCamera, parseCanvas, redo, removeObjects, reorder, replacePresent,
   resetZoom, sendBackward, sendToBack, setCamera, setDevice, setLocked, setPosition, setScale,
-  setVisible, toCanvas, toScreen, undo, zoomAt, type CanvasObject, type CanvasState
+  setVisible, setTrial, toCanvas, toScreen, undo, zoomAt, type CanvasObject, type CanvasState
 } from "../src/shared/canvas-model.js";
 
 const devices = [{ id: "pixel8", width: 412 }, { id: "game", width: 640 }];
@@ -117,6 +117,17 @@ describe("保存内容の検証", () => {
     expect(() => parseCanvas({ objects: [{ id: "a", x: 1, y: 1 }] })).toThrow("id、kind、x、y");
     expect(() => parseCanvas({ objects: [box("a"), box("a")] })).toThrow("同じ ID");
     expect(() => parseCanvas({ objects: [], camera: { x: 1 } })).toThrow("カメラ");
+  });
+});
+
+describe("案の試し", () => {
+  it("trialsを検査して追加・削除する", () => {
+    const base = defaultCanvas("pixel8", devices);
+    expect(base.trials).toEqual({});
+    const tried = setTrial(base, "hpbar", "B");
+    expect(tried.trials).toEqual({ hpbar: "B" });
+    expect(setTrial(tried, "hpbar", null).trials).toEqual({});
+    expect(parseCanvas({ objects: [], trials: { hpbar: "B", bad: "a" } }).trials).toEqual({ hpbar: "B" });
   });
 });
 

@@ -75,6 +75,25 @@ kbd{font:inherit;font-size:11px;line-height:1;padding:3px 5px;border-radius:4px;
 .canvas-window.selected:not(.locked):not(.entered) .resize-handle{display:block}
 .resize-handle[data-handle="nw"]{left:-7px;top:-7px;cursor:nwse-resize}.resize-handle[data-handle="ne"]{right:-7px;top:-7px;cursor:nesw-resize}.resize-handle[data-handle="sw"]{left:-7px;bottom:-7px;cursor:nesw-resize}.resize-handle[data-handle="se"]{right:-7px;bottom:-7px;cursor:nwse-resize}
 
+/* 案カード */
+.canvas-card{position:absolute;left:0;top:0;transform-origin:0 0;border:1px solid var(--uai-border);border-radius:9px;background:var(--uai-panel);box-shadow:0 8px 24px #0009}
+.canvas-card.selected{outline:2px solid var(--uai-primary);outline-offset:2px}
+.canvas-card.entered{outline:2px solid var(--uai-success);outline-offset:2px}
+.canvas-card.entered .window-shield{display:none}
+.canvas-card.dimmed{opacity:.35}
+.canvas-card.trial{outline:2px solid var(--uai-primary);outline-offset:3px;box-shadow:0 0 0 5px var(--uai-primary-tint)}
+.canvas-card.locked .card-heading::after{content:"ロック中";color:var(--uai-muted);font-size:11px}
+.card-heading{height:28px;margin:0;display:flex;align-items:center;gap:8px;padding:0 6px 0 8px;border-bottom:1px solid var(--uai-border);font-size:12px;font-weight:400;white-space:nowrap}
+.card-title{min-width:30px}.card-title strong{font-weight:700}
+.card-meta{margin-left:auto;border:0;background:transparent;color:var(--uai-muted);font:inherit;cursor:pointer;padding:2px 4px}.card-meta:hover{color:var(--uai-text)}
+.card-adopted{padding:1px 5px;border-radius:4px;background:var(--uai-success);color:#07150f;font-size:10px;font-weight:700}
+.card-trial{height:22px;border:1px solid var(--uai-border);border-radius:5px;background:var(--uai-raised);color:var(--uai-text);font-size:11px;cursor:pointer}
+.card-trial[aria-pressed="true"]{border-color:var(--uai-primary);background:var(--uai-primary-tint);color:#d7e8ff}
+.card-body{position:relative}.card-body iframe{display:block;border:0;background:transparent}
+.canvas-card.selected:not(.locked):not(.entered) .resize-handle{display:block}
+.meta-popover{display:grid;gap:8px}.meta-popover input{height:32px;border:1px solid var(--uai-border);border-radius:6px;background:#10141d;color:var(--uai-text);padding:0 8px;font:inherit}
+.prompt-input{display:block;width:100%;margin-top:8px;height:32px;border:1px solid var(--uai-border);border-radius:6px;background:#10141d;color:var(--uai-text);padding:0 8px;font:inherit}
+
 /* レイヤーとプロパティ */
 .layer-row{height:34px;display:flex;align-items:center;gap:4px;padding:0 4px;border-bottom:1px solid var(--uai-border);cursor:pointer;user-select:none}
 .layer-row:hover{background:#1a202b}

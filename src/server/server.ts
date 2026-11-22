@@ -11,6 +11,9 @@ import { injectRuntime } from "./inject.js";
 import { handleApi } from "./api.js";
 import { watchDirectory, type DirectoryWatcher } from "./watch.js";
 import { isAllowedHost, isAllowedOrigin, isRequestAllowed } from "./guard.js";
+import { mkdir } from "node:fs/promises";
+import { join } from "node:path";
+import { hostPage } from "../core/boards/host-page.js";
 
 export interface RunningServer {
   port: number;
@@ -90,9 +93,14 @@ export async function startServer(root: string): Promise<RunningServer> {
   const beforeWatcher = watchDirectory(paths.before, () => {
     sendAll({ type: "reload", pane: "before" });
   });
+  await mkdir(join(root, ".uai", "boards"), { recursive: true });
+  const boardsWatcher = watchDirectory(join(root, ".uai", "boards"), () => {
+    sendAll({ type: "boards" });
+  });
   watchers.after = prototypeWatcher;
   watchers.before = beforeWatcher;
   const close = async (): Promise<void> => {
+    boardsWatcher.close();
     prototypeWatcher.close();
     beforeWatcher.close();
     for (const client of clients) client.close();
@@ -129,6 +137,30 @@ async function routeStatic(request: IncomingMessage, response: ServerResponse, u
   }
   if (url.pathname.startsWith("/shared/")) {
     if (!await serveStaticFile(response, sharedRoot, url.pathname.slice("/shared/".length))) notFound(response);
+    return;
+  }
+  const cardMatch = url.pathname.match(/^\/card\/([a-z0-9][a-z0-9-]{0,39})\/([A-Z]+|original)\/$/);
+  if (cardMatch && request.method === "GET") {
+    try {
+      const html = await hostPage(root, cardMatch[1], cardMatch[2]);
+      response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+      response.end(html);
+    } catch (cause) {
+      response.writeHead(404, { "content-type": "text/plain; charset=utf-8" });
+      response.end(cause instanceof Error ? cause.message : "カードが見つかりません");
+    }
+    return;
+  }
+  const cardFileMatch = url.pathname.match(/^\/card-files\/([a-z0-9][a-z0-9-]{0,39})\/([A-Z]+|original)\/([^/]+)$/);
+  if (cardFileMatch && request.method === "GET") {
+    const [, name, letter, file] = cardFileMatch;
+    const base = join(root, ".uai", "boards", name, letter === "original" ? "original" : `variants/${letter}`);
+    if (!isSafePath(base, file)) {
+      response.writeHead(403);
+      response.end("禁止されたパスです");
+      return;
+    }
+    await serveStaticFile(response, base, file);
     return;
   }
   const rawPath = request.url?.split("?")[0] || "";

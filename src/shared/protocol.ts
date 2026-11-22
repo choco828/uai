@@ -43,7 +43,13 @@ export type UaiMessage =
   | { source: "uai"; type: "selectCancel"; pane: PaneName }
   | { source: "uai"; type: "notFound"; pane: PaneName }
   | { source: "uai"; type: "viewZoom"; pane: PaneName; deltaY: number; deltaMode: number; x: number; y: number }
-  | { source: "uai"; type: "viewPan"; pane: PaneName; dx: number; dy: number };
+  | { source: "uai"; type: "viewPan"; pane: PaneName; dx: number; dy: number }
+  | { source: "uai"; type: "cardReady"; card: string }
+  | { source: "uai"; type: "cardSize"; card: string; width: number; height: number }
+  | { source: "uai"; type: "tryPart"; pane: "after"; board: string; target: string; html: string; css: string; js: string }
+  | { source: "uai"; type: "untryPart"; pane: "after"; board: string }
+  | { source: "uai"; type: "tryFailed"; pane: "after"; board: string; reason: string }
+  | { source: "uai"; type: "partMenu"; pane: "after"; id: string; path: string; x: number; y: number; width: number; height: number };
 
 export function isUaiMessage(value: unknown): value is UaiMessage {
   if (!value || typeof value !== "object") return false;

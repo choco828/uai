@@ -37,6 +37,9 @@ function showToast(message: string): void {
 function sendTo(pane: PaneName, message: UaiMessage): void {
   const frame = document.querySelector(`#${pane}-frame`) as HTMLIFrameElement | null;
   frame?.contentWindow?.postMessage(message, location.origin);
+  if (pane === "after" && ["setRate", "pause", "play", "step", "seek", "debugInvoke"].includes(message.type)) {
+    document.querySelectorAll<HTMLIFrameElement>(".canvas-card iframe").forEach((card) => card.contentWindow?.postMessage(message, location.origin));
+  }
 }
 
 function sendBoth(before: UaiMessage, after: UaiMessage): void {
@@ -48,6 +51,26 @@ async function refreshState(): Promise<void> {
   const response = await fetch("/api/state");
   if (!response.ok) throw new Error("画面状態を取得できませんでした");
   currentState = await response.json() as StateApi;
+}
+
+async function sendDebugValuesToCard(): Promise<void> {
+  try {
+    const response = await fetch("/api/debug-values");
+    if (!response.ok) throw new Error("デバッグ値を取得できませんでした");
+    const values = await response.json() as Record<string, Record<string, import("../../shared/debug.js").DebugStoredControl>>;
+    for (const [panel, controls] of Object.entries(values)) {
+      for (const [label, control] of Object.entries(controls)) {
+        const value = control.type === "toggle" ? control.before : (control.linked ? control.before : control.after);
+        document.querySelectorAll<HTMLIFrameElement>(".canvas-card iframe").forEach((card) => {
+          card.contentWindow?.postMessage({
+            source: "uai", type: "debugInvoke", pane: "after", panel, label, value
+          } satisfies UaiMessage, location.origin);
+        });
+      }
+    }
+  } catch (cause) {
+    showToast(cause instanceof Error ? cause.message : "デバッグ値をカードに送信できませんでした");
+  }
 }
 
 decorateIcons();
@@ -85,6 +108,15 @@ window.addEventListener("message", (message: MessageEvent) => {
   const data = message.data;
   debugWindows.handleMessage(data);
   recorder.observe(data);
+  if (data.type === "cardReady") {
+    canvas.handleCardReady(data.card);
+    sendTo("after", { source: "uai", type: "setRate", pane: "after", rate: shellState.rate });
+    if (shellState.paused) sendTo("after", { source: "uai", type: "pause", pane: "after" });
+    void sendDebugValuesToCard();
+  }
+  if (data.type === "cardSize") canvas.handleCardSize(data.card, data.width, data.height);
+  if (data.type === "tryFailed") canvas.handleTryFailed(data.board);
+  if (data.type === "partMenu") canvas.handlePartMenu(data);
   if (data.type === "viewZoom") canvas.handleViewZoom(data.pane, data);
   if (data.type === "viewPan") canvas.handleViewPan(data.dx, data.dy);
   if (data.type === "navigated") {
@@ -124,6 +156,7 @@ socket.addEventListener("message", (event) => {
     if (message.type === "state" || message.type === "portQueue") void portBadge.refresh();
     if (message.type === "instructions") void instructionsPanel.refresh();
     if (message.type === "report" && message.id) void reportPanel.open(message.id);
+    if (message.type === "boards") canvas.refreshBoards();
   } catch {
     showToast("サーバー通知を処理できませんでした");
   }

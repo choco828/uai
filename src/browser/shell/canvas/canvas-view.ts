@@ -1,6 +1,6 @@
 import type { DevicePreset } from "../../../core/devices.js";
 import type { PaneName, UaiMessage } from "../../../shared/protocol.js";
-import { defaultCanvas, findObject, fitAll, parseCanvas, resetZoom, setLocked, setVisible, toScreen, type CanvasState } from "../../../shared/canvas-model.js";
+import { defaultCanvas, findObject, fitAll, parseCanvas, resetZoom, setLocked, setVisible, setTrial, toScreen, type CanvasState } from "../../../shared/canvas-model.js";
 import { CanvasController, WINDOW_BORDER, WINDOW_TITLE_HEIGHT } from "./canvas-controller.js";
 import { applyLayerAction, CanvasInput } from "./canvas-input.js";
 import { renderLayerPanel, renderPropertyPanel } from "./panels.js";
@@ -8,6 +8,8 @@ import { showContextMenu } from "./popup.js";
 import { confirmAdopt, copyAfterToBefore, windowMenuItems } from "./window-actions.js";
 import { frameOf, WindowRenderer } from "./window-render.js";
 import { installMenubar } from "./menubar.js";
+import { BoardCards } from "./cards.js";
+import { confirmPopover, promptPopover } from "./popup.js";
 
 interface StateApi { devices: DevicePreset[]; defaultDevice: string }
 
@@ -17,6 +19,7 @@ export class CanvasView {
   private renderer: WindowRenderer | null = null;
   private input: CanvasInput | null = null;
   private onExit: () => void = () => undefined;
+  private cards: BoardCards | null = null;
 
   constructor(private readonly sendTo: (pane: PaneName, message: UaiMessage) => void, private readonly toast: (message: string) => void,
     private readonly isToolActive: () => boolean) {}
@@ -36,6 +39,7 @@ export class CanvasView {
     controller.defaultDevice = api.defaultDevice;
     this.controller = controller;
     this.renderer = new WindowRenderer(controller, this.sendTo);
+    this.cards = new BoardCards(controller, (pane, message) => this.sendTo(pane, message), this.toast);
     this.input = new CanvasInput(controller, {
       isToolActive: this.isToolActive,
       enterWindow: (pane) => this.enterWindow(pane),
@@ -46,6 +50,7 @@ export class CanvasView {
     });
     controller.subscribe(() => this.render());
     this.input.install();
+    void this.cards?.start();
     installMenubar({
       undo: () => controller.undo(),
       redo: () => controller.redo(),
@@ -65,9 +70,9 @@ export class CanvasView {
 
   isEntered(): boolean { return Boolean(this.controller?.entered); }
 
-  enterWindow(pane: PaneName): void {
-    this.controller?.select([pane]);
-    this.controller?.enter(pane);
+  enterWindow(id: string): void {
+    this.controller?.select([id]);
+    this.controller?.enter(id);
   }
 
   /** ツールを選んだとき、どの窓にも入っていなければ変更後の窓に入る */
@@ -86,7 +91,10 @@ export class CanvasView {
     if (frame) frame.src = `/pane/${pane}/${frame.dataset.currentPath || "index.html"}?uai=${Date.now()}`;
   }
 
-  handleReady(pane: PaneName): void { this.renderer?.resendDevice(pane); }
+  handleReady(pane: PaneName): void {
+    this.renderer?.resendDevice(pane);
+    if (pane === "after") this.cards?.resendTrials();
+  }
 
   /** iframe の中の Ctrl+ホイール。x, y は iframe の中の座標(端末の px) */
   handleViewZoom(pane: PaneName, data: { deltaY: number; deltaMode: number; x: number; y: number }): void {
@@ -103,6 +111,77 @@ export class CanvasView {
 
   undo(): void { this.controller?.undo(); }
   redo(): void { this.controller?.redo(); }
+
+  refreshBoards(): void { this.cards?.refreshSoon(); }
+
+  handleCardReady(card: string): void { this.cards?.handleCardReady(card); }
+  handleCardSize(card: string, width: number, height: number): void { this.cards?.handleCardSize(card, width, height); }
+  handleTryFailed(board: string): void { this.cards?.handleTryFailed(board); }
+
+  private async applyAndAdoptTrials(adopt: boolean): Promise<void> {
+    const controller = this.controller;
+    if (!controller) return;
+    const trials = { ...(controller.state.trials || {}) };
+    try {
+      for (const [board, letter] of Object.entries(trials)) {
+        if (letter === "original") continue;
+        const applied = await fetch(`/api/boards/${encodeURIComponent(board)}/apply`, {
+          method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ letter })
+        });
+        const value = await applied.json() as { error?: string };
+        if (!applied.ok) throw new Error(value.error || "試し中の案を書き込めませんでした");
+        if (adopt) {
+          const patched = await fetch(`/api/boards/${encodeURIComponent(board)}/variants/${encodeURIComponent(letter)}`, {
+            method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ adopted: true })
+          });
+          const patchValue = await patched.json() as { error?: string };
+          if (!patched.ok) throw new Error(patchValue.error || "案を採用済みにできませんでした");
+        }
+        let next = controller.state;
+        next = setTrial(next, board, null);
+        controller.apply(next);
+      }
+      if (!adopt) this.toast("試し中の案を書き込みました");
+    } catch (cause) {
+      this.toast(cause instanceof Error ? cause.message : "試し中の案を書き込めませんでした");
+      throw cause;
+    }
+  }
+
+  handlePartMenu(data: { id: string; path: string; x: number; y: number; width: number; height: number }): void {
+    const controller = this.controller;
+    if (!controller) return;
+    const object = findObject(controller.state, "after");
+    if (!object) return;
+    const stage = document.querySelector<HTMLElement>("#stage");
+    if (!stage) return;
+    const rect = stage.getBoundingClientRect();
+    const point = toScreen(controller.state.camera, {
+      x: object.x + (WINDOW_BORDER + data.x) * object.scale,
+      y: object.y + (WINDOW_BORDER + WINDOW_TITLE_HEIGHT + data.y) * object.scale
+    });
+    showContextMenu(point.x + rect.left, point.y + rect.top, [
+      {
+        label: "この部品でお題を作る",
+        action: () => promptPopover("お題の名前(英小文字・数字・ハイフン)", "hpbar", (name) => { void this.createBoard(name, data); })
+      }
+    ]);
+  }
+
+  private async createBoard(name: string, data: { id: string; path: string; x: number; y: number; width: number; height: number }): Promise<void> {
+    try {
+      const response = await fetch("/api/boards", {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ name, target: data.id, screen: data.path, width: data.width, height: data.height })
+      });
+      const value = await response.json() as { error?: string };
+      if (!response.ok) throw new Error(value.error || "お題を作成できませんでした");
+      this.toast("お題を作成しました");
+      await this.cards?.refresh();
+    } catch (cause) {
+      this.toast(cause instanceof Error ? cause.message : "お題を作成できませんでした");
+    }
+  }
 
   private fitAll(): void {
     const stage = document.querySelector<HTMLElement>("#stage");
@@ -123,17 +202,22 @@ export class CanvasView {
     if (!controller || !object || object.kind !== "window") return;
     const pane = id as PaneName;
     showContextMenu(x, y, windowMenuItems(pane, object.locked, {
-      adopt: () => confirmAdopt(pane, this.toast),
+      adopt: () => confirmAdopt(pane, this.toast, pane === "after" ? controller.state.trials : undefined, pane === "after" ? () => this.applyAndAdoptTrials(false) : undefined),
       copyAfterToBefore: () => { void copyAfterToBefore(this.toast); },
       layer: (action) => applyLayerAction(controller, action),
       toggleLock: () => controller.apply(setLocked(controller.state, id, !object.locked)),
-      hide: () => controller.apply(setVisible(controller.state, id, false))
+      hide: () => controller.apply(setVisible(controller.state, id, false)),
+      trials: pane === "after" ? controller.state.trials : undefined,
+      applyTrials: () => { void this.applyAndAdoptTrials(false); },
+      adoptAfterTrials: () => confirmAdopt(pane, this.toast, controller.state.trials, () => this.applyAndAdoptTrials(true))
     }));
   }
 
   private render(): void {
     if (!this.controller) return;
     this.renderer?.render();
+    this.cards?.syncTrials();
+    this.cards?.render();
     renderLayerPanel(this.controller);
     renderPropertyPanel(this.controller);
   }

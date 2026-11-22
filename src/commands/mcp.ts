@@ -14,11 +14,25 @@ import {
 import { mcpEvaluate, mcpGetReport, mcpListScenarios, mcpSaveScenario } from "../mcp/eval-tools.js";
 import { mcpCompareReal, mcpMarkPorted, mcpPortDiff, mcpVerifyMapping } from "../core/porting/mcp-tools.js";
 import type { RealCompareInput } from "../core/porting/types.js";
+import { mcpBoardList, mcpBoardShow, mcpVariantAdd, mcpVariantUpdate } from "../mcp/board-tools.js";
 
 export async function runMcp(cwd: string = process.cwd()): Promise<void> {
   const server = new McpServer({ name: "uai", version: "0.1.0" });
   server.registerTool("uai_open", { description: "UAI サーバーを起動してブラウザを開く" }, async () => textResult(await mcpOpen(cwd)));
   server.registerTool("uai_status", { description: "UAI サーバーの状態を取得する。変更前と変更後のフォルダの絶対パスも返す" }, async () => textResult(await mcpStatus(cwd)));
+  server.registerTool("uai_board_list", { description: "案くらべのお題一覧を取得する" }, async () => textResult(await mcpBoardList(cwd)));
+  server.registerTool("uai_board_show", {
+    description: "お題の対象、原案、スタイル、トークン、案、ルールを取得する",
+    inputSchema: { board: z.string().min(1) }
+  }, async (args) => textResult(await mcpBoardShow(cwd, args.board)));
+  server.registerTool("uai_variant_add", {
+    description: "案をお題に追加する。model と effort には、あなた自身のモデル名とエフォート(推論の強さ)を書く",
+    inputSchema: { board: z.string().min(1), folder: z.string().min(1), model: z.string().min(1), effort: z.string().min(1) }
+  }, async (args) => textResult(await mcpVariantAdd(cwd, args.board, args.folder, args.model, args.effort)));
+  server.registerTool("uai_variant_update", {
+    description: "案のファイルまたは model・effort を更新する。model と effort には、あなた自身のモデル名とエフォート(推論の強さ)を書く",
+    inputSchema: { board: z.string().min(1), letter: z.string().min(1), folder: z.string().optional(), model: z.string().optional(), effort: z.string().optional() }
+  }, async (args) => textResult(await mcpVariantUpdate(cwd, args.board, args.letter, args.folder, args.model, args.effort)));
   server.registerTool("uai_get_debug_values", { description: "UAI のデバッグ用ミニウィンドウで人が調整した値を取得する。変更前と変更後で値が違う場合は両方返す" }, async () => textResult(await mcpGetDebugValues(cwd)));
   server.registerTool("uai_copy_after_to_before", { description: "変更後(.uai/prototype)の内容で変更前(.uai/before)を置き換える。上書きされる側は .uai/backups に退避される" }, async () => textResult(await mcpCopyAfterToBefore(cwd)));
   server.registerTool("uai_copy_before_to_after", { description: "変更前(.uai/before)の内容で変更後(.uai/prototype)を置き換える(却下と同じ)。上書きされる側は .uai/backups に退避される" }, async () => textResult(await mcpCopyBeforeToAfter(cwd)));

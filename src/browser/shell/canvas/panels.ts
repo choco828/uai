@@ -5,6 +5,11 @@ import type { CanvasController } from "./canvas-controller.js";
 /** レイヤーの表示名。後の段階でカードやメモが増えたら、ここに足す */
 export function objectLabel(object: CanvasObject): string {
   if (object.kind === "window") return object.id === "before" ? "変更前" : "変更後";
+  if (object.kind === "card") {
+    const board = typeof object.board === "string" ? object.board : "";
+    const letter = typeof object.letter === "string" ? object.letter : "";
+    return `${board} ${letter === "original" ? "原案" : letter}`;
+  }
   return typeof object.label === "string" ? object.label : object.id;
 }
 

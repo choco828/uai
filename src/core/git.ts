@@ -17,13 +17,15 @@ export function commitPaths(root: string, message: string): Promise<string> {
       stat(join(root, ".uai", "prototype")).then(() => true).catch(() => false),
       stat(join(root, ".uai", "before")).then(() => true).catch(() => false),
       stat(join(root, ".uai", "canvas.json")).then(() => true).catch(() => false),
-      stat(join(root, ".uai", "port-queue.json")).then(() => true).catch(() => false)
-    ]).then(([prototype, before, canvas, queue]) => {
+      stat(join(root, ".uai", "port-queue.json")).then(() => true).catch(() => false),
+      stat(join(root, ".uai", "boards")).then(() => true).catch(() => false)
+    ]).then(([prototype, before, canvas, queue, boards]) => {
       const paths = [
         ...(prototype ? [".uai/prototype"] : []),
         ...(before ? [".uai/before"] : []),
         ...(canvas ? [".uai/canvas.json"] : []),
-        ...(queue ? [".uai/port-queue.json"] : [])
+        ...(queue ? [".uai/port-queue.json"] : []),
+        ...(boards ? [".uai/boards"] : [])
       ];
       if (paths.length === 0) return reject(new Error("コミット対象がありません"));
       execFile("git", ["add", "--", ...paths], { cwd: root }, (addError) => {

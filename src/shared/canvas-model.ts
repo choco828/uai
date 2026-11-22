@@ -24,6 +24,7 @@ export interface CanvasObject {
 export interface CanvasState {
   objects: CanvasObject[];
   camera: Camera;
+  trials: Record<string, string>;
 }
 
 export interface History {
@@ -58,7 +59,8 @@ export function defaultCanvas(defaultDevice: string, devices: ReadonlyArray<{ id
       { ...base, id: "before", x: 0 },
       { ...base, id: "after", x: width + WINDOW_GAP }
     ],
-    camera: DEFAULT_CAMERA
+    camera: DEFAULT_CAMERA,
+    trials: {}
   };
 }
 
@@ -167,6 +169,13 @@ export function setCamera(state: CanvasState, camera: Camera): CanvasState {
   return { ...state, camera };
 }
 
+export function setTrial(state: CanvasState, board: string, letter: string | null): CanvasState {
+  const trials = { ...(state.trials || {}) };
+  if (letter === null) delete trials[board];
+  else trials[board] = letter;
+  return { ...state, trials };
+}
+
 /** 表示中の全オブジェクトが収まるカメラ。sizeOf は scale を掛ける前の大きさを返す */
 export function fitAll(state: CanvasState, viewport: Size, sizeOf: (object: CanvasObject) => Size, padding = FIT_PADDING): Camera {
   const visible = state.objects.filter((item) => item.visible);
@@ -224,7 +233,13 @@ export function parseCanvas(value: unknown): CanvasState {
   const objects = state.objects.map(parseObject);
   const ids = new Set(objects.map((object) => object.id));
   if (ids.size !== objects.length) throw new Error("キャンバスに同じ ID のオブジェクトがあります");
-  return { objects, camera: parseCamera(state.camera) };
+  let trials: Record<string, string> = {};
+  if (state.trials && typeof state.trials === "object" && !Array.isArray(state.trials)) {
+    for (const [board, letter] of Object.entries(state.trials as Record<string, unknown>)) {
+      if (/^[a-z0-9][a-z0-9-]{0,39}$/.test(board) && typeof letter === "string" && /^(original|[A-Z]+)$/.test(letter)) trials[board] = letter;
+    }
+  }
+  return { objects, camera: parseCamera(state.camera), trials };
 }
 
 export function createHistory(present: CanvasState): History {

@@ -34,6 +34,7 @@ export class DebugWindows {
       this.panelsByPane = { ...this.panelsByPane, [data.pane]: data.panels };
       this.values = reconcileValues(this.values, this.merged());
       this.render();
+      this.resendValues();
     }
     if (data.type === "ready") {
       this.values = reconcileValues(this.values, this.merged());
@@ -64,8 +65,24 @@ export class DebugWindows {
       const unknown = await response.json() as unknown;
       this.values = reconcileValues(parseDebugValues(unknown), this.merged());
       this.render();
+      this.resendValues();
     } catch (cause) {
       this.showToast(cause instanceof Error ? cause.message : "デバッグ値を取得できませんでした");
+    }
+  }
+
+  private resendValues(): void {
+    for (const pane of ["before", "after"] as const) {
+      for (const panel of this.merged()) {
+        for (const control of panel.controls) {
+          if (control.def.type === "button") continue;
+          const stored = this.values[panel.name]?.[control.def.label];
+          if (!stored) continue;
+          const value = stored.type === "toggle" ? stored.before
+            : stored.linked ? stored.before : pane === "before" ? stored.before : stored.after;
+          this.sendTo(pane, { source: "uai", type: "debugInvoke", pane, panel: panel.name, label: control.def.label, value });
+        }
+      }
     }
   }
 

@@ -13,7 +13,7 @@ export class Recorder {
     private readonly getDevice?: (pane: "before" | "after") => string) { this.createControls(); }
 
   observe(data: UaiMessage): void {
-    if (!this.recording || data.pane !== "after") return;
+    if (!this.recording || !("pane" in data) || data.pane !== "after") return;
     if (data.type === "navigated") {
       this.events.push({ kind: "navigated", path: data.path, t: Date.now() });
       return;

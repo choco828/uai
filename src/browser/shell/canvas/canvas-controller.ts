@@ -16,7 +16,7 @@ export class CanvasController {
   private listeners = new Set<() => void>();
   private saveTimer: number | undefined;
   private selection: string[] = [];
-  private enteredPane: PaneName | null = null;
+  private enteredPane: string | null = null;
   devices: DevicePreset[] = [];
   defaultDevice = "pixel8";
 
@@ -26,7 +26,7 @@ export class CanvasController {
 
   get state(): CanvasState { return this.history.present; }
   get selected(): ReadonlyArray<string> { return this.selection; }
-  get entered(): PaneName | null { return this.enteredPane; }
+  get entered(): string | null { return this.enteredPane; }
 
   subscribe(listener: () => void): void { this.listeners.add(listener); }
 
@@ -72,7 +72,7 @@ export class CanvasController {
     this.changed(false);
   }
 
-  enter(pane: PaneName | null): void {
+  enter(pane: string | null): void {
     if (this.enteredPane === pane) return;
     this.enteredPane = pane;
     this.changed(false);

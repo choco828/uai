@@ -13,7 +13,7 @@ export type LayerAction = "forward" | "backward" | "front" | "back";
 export interface InputHooks {
   /** 範囲指定・バケツ・移動のツールが選ばれているか */
   isToolActive(): boolean;
-  enterWindow(pane: PaneName): void;
+  enterWindow(id: string): void;
   exitWindow(): void;
   fitAll(): void;
   resetZoom(): void;
@@ -155,7 +155,7 @@ export class CanvasInput {
     if (target.closest("[data-handle], .debug-window, #debug-dock")) return;
     const element = target.closest<HTMLElement>("[data-object]");
     const id = element?.dataset.object;
-    if (id === "before" || id === "after") this.hooks.enterWindow(id);
+    if (id) this.hooks.enterWindow(id);
     else if (!element) this.hooks.exitWindow();
   }
 

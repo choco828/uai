@@ -3,13 +3,16 @@ import { confirmPopover, type MenuItem } from "./popup.js";
 
 const SIDE_NAME: Record<PaneName, string> = { before: "変更前", after: "変更後" };
 
-export function adoptMessage(pane: PaneName): string {
+export function adoptMessage(pane: PaneName, trials?: Readonly<Record<string, string>>): string {
   const other = pane === "before" ? "after" : "before";
-  return `${SIDE_NAME[pane]}を採用します。${SIDE_NAME[other]}の中身は${SIDE_NAME[pane]}で置き換わります(元の中身は .uai/backups に退避します)。`;
+  const trialText = pane === "after" && trials && Object.keys(trials).length
+    ? `試し中の案(${Object.entries(trials).map(([board, letter]) => `${board} の ${letter}`).join("、")})も書き込んでから採用します。`
+    : "";
+  return `${trialText}${SIDE_NAME[pane]}を採用します。${SIDE_NAME[other]}の中身は${SIDE_NAME[pane]}で置き換わります(元の中身は .uai/backups に退避します)。`;
 }
 
-export function confirmAdopt(pane: PaneName, toast: (message: string) => void): void {
-  confirmPopover(adoptMessage(pane), "採用する", () => { void adopt(pane, toast); });
+export function confirmAdopt(pane: PaneName, toast: (message: string) => void, trials?: Readonly<Record<string, string>>, beforeAdopt?: () => Promise<void>): void {
+  confirmPopover(adoptMessage(pane, trials), "採用する", () => { void (async () => { if (beforeAdopt) await beforeAdopt(); await adopt(pane, toast); })(); });
 }
 
 async function adopt(pane: PaneName, toast: (message: string) => void): Promise<void> {
@@ -41,10 +44,18 @@ export interface WindowMenuHandlers {
   layer(action: "forward" | "backward" | "front" | "back"): void;
   toggleLock(): void;
   hide(): void;
+  trials?: Readonly<Record<string, string>>;
+  applyTrials?: () => void;
+  adoptAfterTrials?: () => void;
 }
 
 export function windowMenuItems(pane: PaneName, locked: boolean, handlers: WindowMenuHandlers): MenuItem[] {
-  const items: MenuItem[] = [{ label: "この画面を採用", action: handlers.adopt }];
+  const items: MenuItem[] = [
+    { label: "この画面を採用", action: pane === "after" && handlers.trials && Object.keys(handlers.trials).length ? handlers.adoptAfterTrials || handlers.adopt : handlers.adopt }
+  ];
+  if (pane === "after" && handlers.trials && Object.keys(handlers.trials).length) {
+    items.push({ label: "試し中の案を書き込む", action: handlers.applyTrials || (() => undefined) });
+  }
   if (pane === "before") items.push({ label: "変更後の内容をここにコピー", action: handlers.copyAfterToBefore });
   return [
     ...items,

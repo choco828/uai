@@ -66,6 +66,33 @@ export function confirmPopover(message: string, confirmLabel: string, onConfirm:
   closeOnOutside(popover);
 }
 
+export function promptPopover(label: string, placeholder: string, onSubmit: (value: string) => void): void {
+  closePopups();
+  const popover = document.createElement("div");
+  popover.className = "confirm-popover";
+  popover.setAttribute("role", "dialog");
+  popover.setAttribute("aria-modal", "true");
+  const text = document.createElement("label");
+  text.textContent = label;
+  const input = document.createElement("input");
+  input.type = "text";
+  input.placeholder = placeholder;
+  input.className = "prompt-input";
+  text.append(input);
+  const actions = document.createElement("div");
+  actions.className = "confirm-actions";
+  const cancel = Object.assign(document.createElement("button"), { type: "button", textContent: "キャンセル" });
+  const ok = Object.assign(document.createElement("button"), { type: "button", textContent: "作成", className: "primary" });
+  cancel.addEventListener("click", () => popover.remove());
+  ok.addEventListener("click", () => { const value = input.value.trim(); if (value) { popover.remove(); onSubmit(value); } });
+  input.addEventListener("keydown", (event) => { if (event.key === "Enter") ok.click(); });
+  actions.append(cancel, ok);
+  popover.append(text, actions);
+  document.body.append(popover);
+  input.focus();
+  closeOnOutside(popover);
+}
+
 function closeOnOutside(element: HTMLElement): void {
   const close = (event: Event) => {
     if (!element.isConnected) return cleanup();

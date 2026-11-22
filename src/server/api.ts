@@ -12,8 +12,10 @@ import { handlePortingApi } from "../core/porting/http.js";
 import { readDebugValues, writeDebugValues } from "../core/debug-values.js";
 import type { DebugValues } from "../shared/debug.js";
 import { readCanvas, writeCanvas } from "../core/canvas-store.js";
+import { handleBoardsApi } from "./api-boards.js";
 
 export async function handleApi(request: IncomingMessage, response: ServerResponse, root: string, url: URL, broadcast: (message: object) => void): Promise<boolean> {
+  if (await handleBoardsApi(request, response, root, url, broadcast)) return true;
   if (await handlePortingApi(request, response, root, url, broadcast)) return true;
   if (await handleEvaluationApi(request, response, root, url, broadcast)) return true;
   if (url.pathname === "/api/debug-values" && request.method === "GET") {
