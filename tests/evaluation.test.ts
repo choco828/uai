@@ -3,7 +3,7 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { initProject } from "../src/commands/init.js";
-import { createSnapshot } from "../src/core/snapshots.js";
+import { copyAfterToBefore } from "../src/core/sides.js";
 import { startServer } from "../src/server/server.js";
 import { runEvaluation } from "../src/core/evaluation/runner.js";
 
@@ -26,7 +26,7 @@ afterEach(async () => {
 describe("評価ランナー", () => {
   it("スナップショットとの差と tapTarget をレポート・PNG に保存する", async () => {
     const root = await project();
-    await createSnapshot(root);
+    await copyAfterToBefore(root);
     await writeFile(join(root, ".uai", "prototype", "app.css"), "button{width:36px;height:36px;background:red;color:white}");
     const scenarios = join(root, ".uai", "scenarios");
     await mkdir(scenarios, { recursive: true });

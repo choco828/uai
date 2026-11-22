@@ -4,12 +4,12 @@ import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { WebSocketServer, WebSocket } from "ws";
 import { getPaths } from "../core/paths.js";
-import { readState } from "../core/state.js";
+import { ensureBefore } from "../core/sides.js";
 import { writeRuntime, clearRuntime, RuntimeInfo } from "../core/runtime-file.js";
 import { isSafePath, serveStaticFile } from "./static.js";
 import { injectRuntime } from "./inject.js";
 import { handleApi } from "./api.js";
-import { watchPrototype } from "./watch.js";
+import { watchDirectory, type DirectoryWatcher } from "./watch.js";
 import { isAllowedHost, isAllowedOrigin, isRequestAllowed } from "./guard.js";
 
 export interface RunningServer {
@@ -20,10 +20,25 @@ export interface RunningServer {
 
 export async function startServer(root: string): Promise<RunningServer> {
   const paths = getPaths(root);
+  await ensureBefore(root);
   const clients = new Set<WebSocket>();
-  const broadcast = (message: object): void => {
+  const sendAll = (message: object): void => {
     const text = JSON.stringify(message);
     for (const client of clients) if (client.readyState === WebSocket.OPEN) client.send(text);
+  };
+  const watchers: Partial<Record<"before" | "after", DirectoryWatcher>> = {};
+  /**
+   * API からの通知。ペインの再読み込みは、先に監視へ今の内容を通知済みとして伝えてから送る
+   * (監視が同じ変更をあとからもう一度通知して、二重に再読み込みしないように)。
+   */
+  const broadcast = (message: object): void => {
+    const pane = (message as { type?: string; pane?: string }).type === "reload" ? (message as { pane?: string }).pane : undefined;
+    const watcher = pane === "before" || pane === "after" ? watchers[pane] : undefined;
+    if (!watcher) {
+      sendAll(message);
+      return;
+    }
+    void watcher.markNotified().finally(() => sendAll(message));
   };
   const entryDirectory = dirname(fileURLToPath(import.meta.url));
   const distRoot = import.meta.url.endsWith(".ts") ? resolve(entryDirectory, "../../dist") : resolve(entryDirectory, "..");
@@ -69,15 +84,17 @@ export async function startServer(root: string): Promise<RunningServer> {
   const runtime: RuntimeInfo = { port: address.port, pid: process.pid, startedAt: new Date().toISOString() };
   await writeRuntime(root, runtime);
 
-  const watcher = watchPrototype(paths.prototype, () => {
-    broadcast({ type: "reload", pane: "after" });
-    // スナップショットが無いとき、変更前のペインも prototype を表示しているので一緒に更新する
-    void readState(root).then((state) => {
-      if (!state.activeSnapshot) broadcast({ type: "reload", pane: "before" });
-    }).catch(() => undefined);
+  const prototypeWatcher = watchDirectory(paths.prototype, () => {
+    sendAll({ type: "reload", pane: "after" });
   });
+  const beforeWatcher = watchDirectory(paths.before, () => {
+    sendAll({ type: "reload", pane: "before" });
+  });
+  watchers.after = prototypeWatcher;
+  watchers.before = beforeWatcher;
   const close = async (): Promise<void> => {
-    watcher?.close();
+    prototypeWatcher.close();
+    beforeWatcher.close();
     for (const client of clients) client.close();
     await new Promise<void>((resolveClose) => httpServer.close(() => resolveClose()));
     await clearRuntime(root);
@@ -129,12 +146,8 @@ async function routeStatic(request: IncomingMessage, response: ServerResponse, u
   }
   if (url.pathname.startsWith("/pane/after/")) await servePane(response, paths.prototype, "after", url.pathname.slice("/pane/after/".length));
   else if (url.pathname.startsWith("/pane/before/")) {
-    const state = await readState(root);
-    if (state.activeSnapshot) await servePane(response, resolve(paths.snapshots, state.activeSnapshot), "before", url.pathname.slice("/pane/before/".length));
-    else {
-      response.setHeader("X-UAI-No-Snapshot", "1");
-      await servePane(response, paths.prototype, "before", url.pathname.slice("/pane/before/".length));
-    }
+    await ensureBefore(root);
+    await servePane(response, paths.before, "before", url.pathname.slice("/pane/before/".length));
   } else {
     response.writeHead(404);
     response.end("見つかりません");

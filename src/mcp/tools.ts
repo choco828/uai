@@ -1,13 +1,14 @@
 import { findProjectRoot } from "../core/paths.js";
 import { openProject } from "../commands/open.js";
 import { isRuntimeAlive, readRuntime } from "../core/runtime-file.js";
-import { createSnapshot } from "../core/snapshots.js";
+import { copyAfterToBefore, ensureBefore } from "../core/sides.js";
 import { readInstructions, setInstructionStatus, InstructionStatus } from "../core/instructions.js";
-import { readState } from "../core/state.js";
 import { loadConfig } from "../core/config.js";
-import { listSnapshots } from "../core/snapshots.js";
+import { reject } from "../core/adopt.js";
+import { getPaths } from "../core/paths.js";
 import { instructionsToYaml } from "../shared/instruction-yaml.js";
 import { mcpPortQueue as listPortQueue } from "../core/porting/mcp-tools.js";
+import { readDebugValues } from "../core/debug-values.js";
 
 export interface ToolResult<T> { ok: true; value: T }
 
@@ -20,31 +21,44 @@ export async function mcpStatus(cwd = process.cwd()) {
   if (!root) throw new Error("uai init を先に実行してください");
   const runtime = await readRuntime(root);
   const alive = await isRuntimeAlive(root);
-  const state = await readState(root);
-  const snapshots = await listSnapshots(root);
+  await ensureBefore(root);
+  const paths = getPaths(root);
   const config = await loadConfig(root);
   return {
     running: alive,
     url: alive && runtime ? `http://127.0.0.1:${runtime.port}/` : null,
-    activeSnapshot: state.activeSnapshot,
-    snapshotCount: snapshots.length,
+    beforeDir: paths.before,
+    afterDir: paths.prototype,
     target: config.target
   };
 }
 
-export async function mcpSnapshot(cwd = process.cwd()) {
+export async function mcpCopyAfterToBefore(cwd = process.cwd()) {
   const root = findProjectRoot(cwd);
   if (!root) throw new Error("uai init を先に実行してください");
   if (await isRuntimeAlive(root)) {
     const runtime = await readRuntime(root);
     if (!runtime) throw new Error("サーバーの実行情報を取得できませんでした");
-    const response = await fetch(`http://127.0.0.1:${runtime.port}/api/snapshot`, { method: "POST" });
-    const value = await response.json() as { name?: string; error?: string };
-    if (!response.ok || !value.name) throw new Error(value.error || "スナップショットを作成できませんでした");
-    return { name: value.name };
+    const response = await fetch(`http://127.0.0.1:${runtime.port}/api/copy-to-before`, { method: "POST" });
+    const value = await response.json() as { backup?: string; error?: string };
+    if (!response.ok || !value.backup) throw new Error(value.error || "変更前へのコピーに失敗しました");
+    return { backup: value.backup };
   }
-  const value = await createSnapshot(root);
-  return { name: value.name };
+  return copyAfterToBefore(root);
+}
+
+export async function mcpCopyBeforeToAfter(cwd = process.cwd()) {
+  const root = findProjectRoot(cwd);
+  if (!root) throw new Error("uai init を先に実行してください");
+  if (await isRuntimeAlive(root)) {
+    const runtime = await readRuntime(root);
+    if (!runtime) throw new Error("サーバーの実行情報を取得できませんでした");
+    const response = await fetch(`http://127.0.0.1:${runtime.port}/api/reject`, { method: "POST" });
+    const value = await response.json() as { ok?: boolean; backup?: string; error?: string };
+    if (!response.ok || !value.ok) throw new Error(value.error || "変更前の内容への戻しに失敗しました");
+    return { backup: value.backup };
+  }
+  return reject(root);
 }
 
 export async function mcpGetInstructions(cwd = process.cwd(), status?: InstructionStatus, format?: "yaml" | "json") {
@@ -80,3 +94,11 @@ export async function mcpSetInstructionStatus(cwd: string, id: string, status: I
 }
 
 export async function mcpPortQueue(cwd = process.cwd(), all = false) { return listPortQueue(cwd, all); }
+
+export async function mcpGetDebugValues(cwd = process.cwd()) {
+  const root = findProjectRoot(cwd);
+  if (!root) throw new Error("uai init を先に実行してください");
+  return readDebugValues(root);
+}
+
+export const mcpSnapshot = mcpCopyAfterToBefore;

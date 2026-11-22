@@ -6,10 +6,12 @@ export class InstructionsPanel {
   private items: Instruction[] = [];
   private draft: { pane: "before" | "after"; path: string; rect: [number, number, number, number]; elements: ElementInfo[] } | null = null;
   private open = false;
+  /** 人が自分で閉じたら、バケツや移動のたびに勝手に開かない。 */
+  private closedByUser = false;
 
   constructor(private readonly toast: (message: string) => void, private readonly onDeleteDraft?: () => void) {
     this.renderShell();
-    document.querySelector("#toggle-instructions")?.addEventListener("click", () => this.toggle());
+    document.querySelector("#toggle-instructions")?.addEventListener("click", () => this.toggleByUser(!this.open));
     this.refresh();
   }
 
@@ -20,6 +22,21 @@ export class InstructionsPanel {
     const panel = document.querySelector("#instructions-panel") as HTMLElement;
     panel.hidden = !this.open;
     document.body.classList.toggle("instructions-open", this.open);
+    const button = document.querySelector("#toggle-instructions");
+    button?.setAttribute("aria-expanded", String(this.open));
+    if (this.open) button?.classList.remove("attention");
+  }
+
+  /** 仮の変更が増えたとき。閉じられていれば開かずに、「指示」ボタンで知らせる。 */
+  reveal(): void {
+    if (this.open) return;
+    if (!this.closedByUser) { this.toggle(true); return; }
+    document.querySelector("#toggle-instructions")?.classList.add("attention");
+  }
+
+  private toggleByUser(open: boolean): void {
+    this.closedByUser = !open;
+    this.toggle(open);
   }
 
   setSelection(pane: "before" | "after", path: string, rect: [number, number, number, number], elements: ElementInfo[]): void {
@@ -74,12 +91,14 @@ export class InstructionsPanel {
   private renderShell(): void {
     const panel = document.querySelector("#instructions-panel") as HTMLElement;
     panel.innerHTML = `
+      <div class="panel-header"><h2>指示</h2><button id="instructions-close" type="button" title="閉じる">閉じる</button></div>
       <div class="instruction-actions">
         <button id="send-drafts" type="button">未送信をすべて送る</button>
         <button id="copy-all" type="button">すべてコピー</button>
       </div>
       <div id="instruction-draft-host"></div>
       <div id="instruction-list" class="instruction-list"></div>`;
+    document.querySelector("#instructions-close")?.addEventListener("click", () => this.toggleByUser(false));
     document.querySelector("#send-drafts")?.addEventListener("click", () => { void this.sendDrafts(false); });
     document.querySelector("#copy-all")?.addEventListener("click", () => { void this.copyAll(); });
   }

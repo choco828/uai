@@ -3,7 +3,7 @@ import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { initProject } from "../src/commands/init.js";
-import { createSnapshot } from "../src/core/snapshots.js";
+import { copyAfterToBefore } from "../src/core/sides.js";
 import { startServer } from "../src/server/server.js";
 import { mcpEvaluate, mcpGetReport, mcpListScenarios, mcpSaveScenario } from "../src/mcp/eval-tools.js";
 
@@ -16,7 +16,7 @@ async function project(): Promise<string> {
   const prototype = join(root, ".uai", "prototype");
   await writeFile(join(prototype, "index.html"), '<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="app.css"></head><body><button data-uai-id="action.button">Action</button></body></html>');
   await writeFile(join(prototype, "app.css"), "button{width:64px;height:64px;background:blue;color:white}");
-  await createSnapshot(root);
+  await copyAfterToBefore(root);
   await writeFile(join(prototype, "app.css"), "button{width:36px;height:36px;background:red;color:white}");
   return root;
 }

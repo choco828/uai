@@ -4,10 +4,12 @@ import { z } from "zod";
 import {
   mcpOpen,
   mcpStatus,
-  mcpSnapshot,
+  mcpCopyAfterToBefore,
+  mcpCopyBeforeToAfter,
   mcpGetInstructions,
   mcpSetInstructionStatus,
-  mcpPortQueue
+  mcpPortQueue,
+  mcpGetDebugValues
 } from "../mcp/tools.js";
 import { mcpEvaluate, mcpGetReport, mcpListScenarios, mcpSaveScenario } from "../mcp/eval-tools.js";
 import { mcpCompareReal, mcpMarkPorted, mcpPortDiff, mcpVerifyMapping } from "../core/porting/mcp-tools.js";
@@ -16,8 +18,11 @@ import type { RealCompareInput } from "../core/porting/types.js";
 export async function runMcp(cwd: string = process.cwd()): Promise<void> {
   const server = new McpServer({ name: "uai", version: "0.1.0" });
   server.registerTool("uai_open", { description: "UAI サーバーを起動してブラウザを開く" }, async () => textResult(await mcpOpen(cwd)));
-  server.registerTool("uai_status", { description: "UAI サーバーの状態を取得する" }, async () => textResult(await mcpStatus(cwd)));
-  server.registerTool("uai_snapshot", { description: "現在のモックをスナップショットにする" }, async () => textResult(await mcpSnapshot(cwd)));
+  server.registerTool("uai_status", { description: "UAI サーバーの状態を取得する。変更前と変更後のフォルダの絶対パスも返す" }, async () => textResult(await mcpStatus(cwd)));
+  server.registerTool("uai_get_debug_values", { description: "UAI のデバッグ用ミニウィンドウで人が調整した値を取得する。変更前と変更後で値が違う場合は両方返す" }, async () => textResult(await mcpGetDebugValues(cwd)));
+  server.registerTool("uai_copy_after_to_before", { description: "変更後(.uai/prototype)の内容で変更前(.uai/before)を置き換える。上書きされる側は .uai/backups に退避される" }, async () => textResult(await mcpCopyAfterToBefore(cwd)));
+  server.registerTool("uai_copy_before_to_after", { description: "変更前(.uai/before)の内容で変更後(.uai/prototype)を置き換える(却下と同じ)。上書きされる側は .uai/backups に退避される" }, async () => textResult(await mcpCopyBeforeToAfter(cwd)));
+  server.registerTool("uai_snapshot", { description: "(旧名)uai_copy_after_to_before と同じ" }, async () => textResult(await mcpCopyAfterToBefore(cwd)));
   server.registerTool("uai_get_instructions", {
     description: "人が UAI で作った修正指示を取得する。反映を始めたら in_progress、終わったら done にすること",
     inputSchema: {

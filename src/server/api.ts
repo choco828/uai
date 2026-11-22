@@ -1,40 +1,57 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { loadConfig } from "../core/config.js";
-import { readState } from "../core/state.js";
-import { listSnapshots } from "../core/snapshots.js";
+import { ensureBefore, copyAfterToBefore } from "../core/sides.js";
 import { DEVICES } from "../core/devices.js";
 import { isGitRepo } from "../core/git.js";
-import { createSnapshot } from "../core/snapshots.js";
 import { adopt, reject } from "../core/adopt.js";
 import { readInstructions, createInstruction, updateInstruction, deleteInstruction, sendDrafts, InstructionStatus } from "../core/instructions.js";
 import { z } from "zod";
 import { EditSchema } from "../core/instructions.js";
 import { handleEvaluationApi } from "./api-eval.js";
 import { handlePortingApi } from "../core/porting/http.js";
+import { readDebugValues, writeDebugValues } from "../core/debug-values.js";
+import type { DebugValues } from "../shared/debug.js";
 
 export async function handleApi(request: IncomingMessage, response: ServerResponse, root: string, url: URL, broadcast: (message: object) => void): Promise<boolean> {
   if (await handlePortingApi(request, response, root, url, broadcast)) return true;
   if (await handleEvaluationApi(request, response, root, url, broadcast)) return true;
+  if (url.pathname === "/api/debug-values" && request.method === "GET") {
+    try { return json(response, 200, await readDebugValues(root)); }
+    catch (cause) { return jsonError(response, cause); }
+  }
+  if (url.pathname === "/api/debug-values" && request.method === "PUT") {
+    try {
+      const body = await readUnknownJson(request);
+      await writeDebugValues(root, body as DebugValues);
+      return json(response, 200, { ok: true });
+    } catch (cause) {
+      if (cause instanceof Error && (cause.message.includes("JSON") || cause.message.includes("デバッグ値"))) {
+        return json(response, 400, { ok: false, error: cause.message });
+      }
+      return jsonError(response, cause);
+    }
+  }
   if (url.pathname === "/api/health" && request.method === "GET") return json(response, 200, { ok: true });
   if (url.pathname === "/api/state" && request.method === "GET") {
     try {
-      const [config, state, snapshots, hasGit] = await Promise.all([loadConfig(root), readState(root), listSnapshots(root), isGitRepo(root)]);
+      await ensureBefore(root);
+      const [config, hasGit] = await Promise.all([loadConfig(root), isGitRepo(root)]);
       return json(response, 200, {
         target: config.target,
         devices: DEVICES,
         defaultDevice: config.defaultDevice,
-        activeSnapshot: state.activeSnapshot,
-        snapshots,
+        beforeDir: ".uai/before",
+        afterDir: ".uai/prototype",
         hasGit
       });
     } catch (cause) { return jsonError(response, cause); }
   }
-  if (url.pathname === "/api/snapshot" && request.method === "POST") {
+  if ((url.pathname === "/api/copy-to-before" || url.pathname === "/api/snapshot") && request.method === "POST") {
     try {
-      const snapshot = await createSnapshot(root);
+      const result = await copyAfterToBefore(root);
       broadcast({ type: "reload", pane: "before" });
       broadcast({ type: "state" });
-      return json(response, 200, snapshot);
+      return json(response, 200, { ok: true, backup: result.backup });
     } catch (cause) { return jsonError(response, cause); }
   }
   if (url.pathname === "/api/adopt" && request.method === "POST") {
@@ -51,12 +68,11 @@ export async function handleApi(request: IncomingMessage, response: ServerRespon
   }
   if (url.pathname === "/api/reject" && request.method === "POST") {
     try {
-      await reject(root);
-      broadcast({ type: "reload", pane: "before" });
+      const result = await reject(root);
       broadcast({ type: "reload", pane: "after" });
       broadcast({ type: "state" });
       broadcast({ type: "instructions" });
-      return json(response, 200, { ok: true });
+      return json(response, 200, result);
     } catch (cause) { return jsonError(response, cause); }
   }
   if (url.pathname === "/api/instructions" && request.method === "GET") {
@@ -85,8 +101,7 @@ export async function handleApi(request: IncomingMessage, response: ServerRespon
       const parsed = schema.safeParse(body);
       if (!parsed.success) return json(response, 400, { ok: false, error: "指示の入力内容が正しくありません" });
       if (!parsed.data.comment.trim() && !parsed.data.edit) return json(response, 400, { ok: false, error: "コメントを入力してください" });
-      const state = await readState(root);
-      const created = await createInstruction(root, { ...parsed.data, snapshot: state.activeSnapshot });
+      const created = await createInstruction(root, { ...parsed.data, snapshot: null });
       broadcast({ type: "instructions" });
       return json(response, 201, created);
     } catch (cause) {
@@ -134,9 +149,22 @@ export async function handleApi(request: IncomingMessage, response: ServerRespon
 
 async function readJson(request: IncomingMessage): Promise<{ summary?: string }> {
   let text = "";
-  for await (const chunk of request) text += String(chunk);
+  for await (const chunk of request) {
+    text += String(chunk);
+    if (Buffer.byteLength(text, "utf8") > 256 * 1024) throw new Error("リクエストの JSON が大きすぎます");
+  }
   if (!text) return {};
   try { return JSON.parse(text) as { summary?: string }; } catch { throw new Error("リクエストの JSON が正しくありません"); }
+}
+
+async function readUnknownJson(request: IncomingMessage): Promise<unknown> {
+  let text = "";
+  for await (const chunk of request) {
+    text += String(chunk);
+    if (Buffer.byteLength(text, "utf8") > 256 * 1024) throw new Error("リクエストの JSON が大きすぎます");
+  }
+  if (!text) return {};
+  try { return JSON.parse(text) as unknown; } catch { throw new Error("リクエストの JSON が正しくありません"); }
 }
 
 export function json(response: ServerResponse, status: number, value: unknown): boolean {

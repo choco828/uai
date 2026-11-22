@@ -1,12 +1,12 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
-import { mkdtemp, rm, mkdir, writeFile, readFile } from "node:fs/promises";
+import { mkdtemp, rm, mkdir, readdir, writeFile, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { findProjectRoot, getPaths } from "../src/core/paths.js";
 import { loadConfig, writeConfig, DEFAULT_CONFIG } from "../src/core/config.js";
-import { createSnapshot, listSnapshots, restoreSnapshot, activateSnapshot, replaceDirectoryContents } from "../src/core/snapshots.js";
+import { ensureBefore, copyAfterToBefore, copyBeforeToAfter, replaceDirectoryContents } from "../src/core/sides.js";
 import { adopt, reject } from "../src/core/adopt.js";
 import { readInstructions, setInstructionStatus, writeInstructions } from "../src/core/instructions.js";
 import { injectRuntime } from "../src/server/inject.js";
@@ -17,11 +17,11 @@ import { isGitRepo } from "../src/core/git.js";
 import { isUaiMessage } from "../src/shared/protocol.js";
 import { readRuntime, writeRuntime, clearRuntime, isRuntimeAlive } from "../src/core/runtime-file.js";
 import { readState, writeState } from "../src/core/state.js";
-import { snapshotCommand } from "../src/commands/snapshot.js";
+import { copyToBeforeCommand, copyToAfterCommand } from "../src/commands/copy.js";
 import { serveCommand } from "../src/commands/serve.js";
 import { isSafePath, serveStaticFile } from "../src/server/static.js";
 import { openProject } from "../src/commands/open.js";
-import { watchPrototype } from "../src/server/watch.js";
+import { watchDirectory } from "../src/server/watch.js";
 import { PassThrough } from "node:stream";
 
 const exec = promisify(execFile);
@@ -57,35 +57,50 @@ describe("pathsとconfig", () => {
   });
 });
 
-describe("snapshots", () => {
-  it("作成・一覧・有効スナップショットの復元ができる", async () => {
+describe("sides", () => {
+  it("prototypeからbeforeを作る", async () => {
     const root = await tempProject();
-    const snapshot = await createSnapshot(root);
-    expect((await listSnapshots(root)).some((item) => item.name === snapshot.name)).toBe(true);
-    await writeFile(join(root, ".uai", "prototype", "index.html"), "<h1>変更後</h1>");
-    await restoreSnapshot(root);
-    expect(await readFile(join(root, ".uai", "prototype", "index.html"), "utf8")).toBe("<h1>元</h1>");
+    await ensureBefore(root);
+    expect(await readFile(join(root, ".uai", "before", "index.html"), "utf8")).toBe("<h1>元</h1>");
   });
-  it("上限超過で古いスナップショットを消し有効なものは残す", async () => {
+  it("activeSnapshotのスナップショットからbeforeへ移行する", async () => {
+    const root = await tempProject();
+    await mkdir(join(root, ".uai", "snapshots", "20260101-010000-001"), { recursive: true });
+    await writeFile(join(root, ".uai", "snapshots", "20260101-010000-001", "index.html"), "<h1>旧変更前</h1>");
+    await writeState(root, { activeSnapshot: "20260101-010000-001" });
+    await ensureBefore(root);
+    expect(await readFile(join(root, ".uai", "before", "index.html"), "utf8")).toBe("<h1>旧変更前</h1>");
+  });
+  it("既存のbeforeは触らない", async () => {
+    const root = await tempProject();
+    await mkdir(join(root, ".uai", "before"), { recursive: true });
+    await writeFile(join(root, ".uai", "before", "index.html"), "<h1>固定変更前</h1>");
+    await ensureBefore(root);
+    expect(await readFile(join(root, ".uai", "before", "index.html"), "utf8")).toBe("<h1>固定変更前</h1>");
+  });
+  it("変更後を変更前へコピーして退避を作る", async () => {
+    const root = await tempProject();
+    await ensureBefore(root);
+    await writeFile(join(root, ".uai", "prototype", "index.html"), "<h1>変更後</h1>");
+    const result = await copyAfterToBefore(root);
+    expect(await readFile(join(root, ".uai", "before", "index.html"), "utf8")).toBe("<h1>変更後</h1>");
+    expect(await readFile(join(root, ".uai", "backups", result.backup, "index.html"), "utf8")).toBe("<h1>元</h1>");
+  });
+  it("変更前を変更後へコピーして退避を作る", async () => {
+    const root = await tempProject();
+    await ensureBefore(root);
+    await writeFile(join(root, ".uai", "before", "index.html"), "<h1>戻す内容</h1>");
+    const result = await copyBeforeToAfter(root);
+    expect(await readFile(join(root, ".uai", "prototype", "index.html"), "utf8")).toBe("<h1>戻す内容</h1>");
+    expect(await readFile(join(root, ".uai", "backups", result.backup, "index.html"), "utf8")).toBe("<h1>元</h1>");
+  });
+  it("退避上限を超えた古いものを消す", async () => {
     const root = await tempProject();
     await writeConfig(root, { ...DEFAULT_CONFIG, snapshots: { max: 1 } });
-    await createSnapshot(root, new Date(2026, 0, 1, 1, 0, 0, 1));
-    await createSnapshot(root, new Date(2026, 0, 1, 1, 0, 0, 2));
-    expect((await listSnapshots(root)).length).toBe(1);
-  });
-  it("存在しないスナップショットは有効化できない", async () => {
-    const root = await tempProject();
-    await expect(activateSnapshot(root, "missing")).rejects.toThrow("スナップショットが見つかりません");
-  });
-  it("作成したスナップショットを有効化できる", async () => {
-    const root = await tempProject();
-    const snapshot = await createSnapshot(root);
-    await activateSnapshot(root, snapshot.name);
-  });
-  it("スナップショットがなければ一覧は空で復元できない", async () => {
-    const root = await tempProject();
-    expect(await listSnapshots(root)).toEqual([]);
-    await expect(restoreSnapshot(root)).rejects.toThrow("有効なスナップショット");
+    await copyAfterToBefore(root);
+    await copyAfterToBefore(root);
+    const entries = await readdir(join(root, ".uai", "backups"));
+    expect(entries.length).toBe(1);
   });
   it("ディレクトリ内容だけを置換して監視ディレクトリを維持する", async () => {
     const root = await tempProject();
@@ -97,11 +112,6 @@ describe("snapshots", () => {
     await writeFile(join(dest, "old.txt"), "old");
     await replaceDirectoryContents(source, dest);
     expect(await readFile(join(dest, "new.txt"), "utf8")).toBe("new");
-  });
-  it("却下退避ディレクトリは一覧に含めない", async () => {
-    const root = await tempProject();
-    await mkdir(join(root, ".uai", "snapshots", "rejected-test"), { recursive: true });
-    expect(await listSnapshots(root)).toEqual([]);
   });
 });
 
@@ -135,16 +145,13 @@ describe("adoptとreject", () => {
     expect(result.ok).toBe(true);
     expect(result.gitError).toBeTruthy();
   });
-  it("却下すると有効スナップショットへ戻る", async () => {
+  it("却下すると変更前の内容に戻る", async () => {
     const root = await tempProject();
-    await createSnapshot(root);
+    await ensureBefore(root);
+    await writeFile(join(root, ".uai", "before", "index.html"), "<h1>元</h1>");
     await writeFile(join(root, ".uai", "prototype", "index.html"), "<h1>却下対象</h1>");
     await reject(root);
     expect(await readFile(join(root, ".uai", "prototype", "index.html"), "utf8")).toBe("<h1>元</h1>");
-  });
-  it("有効スナップショットがなければ却下でエラーになる", async () => {
-    const root = await tempProject();
-    await expect(reject(root)).rejects.toThrow("有効なスナップショット");
   });
 });
 
@@ -235,9 +242,10 @@ describe("runtimeとstateとコマンド", () => {
     expect(await readState(root)).toEqual({ activeSnapshot: null });
     await writeState(root, { activeSnapshot: "test" });
     expect((await readState(root)).activeSnapshot).toBe("test");
-    expect(await snapshotCommand(root)).toBeTruthy();
+    expect(await copyToBeforeCommand(root)).toBeTruthy();
+    expect(await copyToAfterCommand(root)).toBeTruthy();
     await writeFile(join(root, ".uai", "state.json"), "{");
-    await expect(readState(root)).rejects.toThrow("スナップショット状態");
+    await expect(readState(root)).rejects.toThrow("状態ファイル");
   });
   it("serveはinit前のルートを拒否する", async () => {
     const root = await tempProject();
@@ -250,7 +258,7 @@ describe("runtimeとstateとコマンド", () => {
     await expect(openProject(root, true)).rejects.toThrow("uai init を先に実行してください");
   });
   it("存在しないprototypeを監視しても例外にならず閉じられる", () => {
-    const watcher = watchPrototype(join(process.cwd(), "missing"), () => undefined);
+    const watcher = watchDirectory(join(process.cwd(), "missing"), () => undefined);
     expect(() => watcher.close()).not.toThrow();
   });
   it("prototypeのサブフォルダの変更を通知する", async () => {
@@ -258,10 +266,53 @@ describe("runtimeとstateとコマンド", () => {
     const dir = join(root, ".uai", "prototype", "sub");
     await mkdir(dir, { recursive: true });
     let calls = 0;
-    const watcher = watchPrototype(join(root, ".uai", "prototype"), () => { calls += 1; });
+    const watcher = watchDirectory(join(root, ".uai", "prototype"), () => { calls += 1; });
     await new Promise((resolveWait) => setTimeout(resolveWait, 700));
     await writeFile(join(dir, "a.css"), "body{}");
     await vi.waitFor(() => expect(calls).toBeGreaterThan(0), { timeout: 3000 });
+    watcher.close();
+  });
+  it("1回の書き込みは1回だけ通知する(fs.watchとポーリングで二重にしない)", async () => {
+    const root = await tempProject();
+    const dir = join(root, ".uai", "prototype");
+    let calls = 0;
+    const watcher = watchDirectory(dir, () => { calls += 1; });
+    await new Promise((resolveWait) => setTimeout(resolveWait, 700));
+    await writeFile(join(dir, "index.html"), "<h1>一回だけ</h1>");
+    await new Promise((resolveWait) => setTimeout(resolveWait, 1500));
+    expect(calls).toBe(1);
+    watcher.close();
+  });
+  it("markNotifiedのあとは、その内容の変更を通知しない", async () => {
+    const root = await tempProject();
+    const dir = join(root, ".uai", "prototype");
+    let calls = 0;
+    const watcher = watchDirectory(dir, () => { calls += 1; });
+    await new Promise((resolveWait) => setTimeout(resolveWait, 700));
+    await writeFile(join(dir, "index.html"), "<h1>API が送る</h1>");
+    await watcher.markNotified();
+    await new Promise((resolveWait) => setTimeout(resolveWait, 1500));
+    expect(calls).toBe(0);
+    await writeFile(join(dir, "index.html"), "<h1>そのあとの変更</h1>");
+    await vi.waitFor(() => expect(calls).toBe(1), { timeout: 3000 });
+    watcher.close();
+  });
+  it("監視中のフォルダを消して作り直しても、その後の変更を通知する", async () => {
+    const root = await tempProject();
+    const dir = join(root, ".uai", "before");
+    await mkdir(dir, { recursive: true });
+    let calls = 0;
+    const watcher = watchDirectory(dir, () => { calls += 1; });
+    await new Promise((resolveWait) => setTimeout(resolveWait, 700));
+    await rm(dir, { recursive: true, force: true });
+    await new Promise((resolveWait) => setTimeout(resolveWait, 700));
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(dir, "index.html"), "<h1>戻った</h1>");
+    await new Promise((resolveWait) => setTimeout(resolveWait, 1500));
+    const afterRecreate = calls;
+    expect(afterRecreate).toBeGreaterThan(0);
+    await writeFile(join(dir, "index.html"), "<h1>もう一度</h1>");
+    await vi.waitFor(() => expect(calls).toBeGreaterThan(afterRecreate), { timeout: 3000 });
     watcher.close();
   });
 });

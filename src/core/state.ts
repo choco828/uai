@@ -10,7 +10,7 @@ export async function readState(root: string): Promise<UaiState> {
     return JSON.parse(await readFile(getPaths(root).state, "utf8")) as UaiState;
   } catch (cause) {
     if ((cause as NodeJS.ErrnoException).code === "ENOENT") return { activeSnapshot: null };
-    throw new Error(`スナップショット状態を読み込めませんでした: ${cause instanceof Error ? cause.message : String(cause)}`);
+    throw new Error(`状態ファイルを読み込めませんでした: ${cause instanceof Error ? cause.message : String(cause)}`);
   }
 }
 

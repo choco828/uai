@@ -10,13 +10,15 @@ import { EditRelay } from "./edit-relay.js";
 import { ReportPanel } from "./report-panel.js";
 import { Recorder } from "./recorder.js";
 import { PortBadge } from "./port-badge.js";
+import { ViewControls } from "./view-controls.js";
+import { DebugWindows } from "./debug-windows.js";
 
 interface StateApi {
   target: string;
   devices: DevicePreset[];
   defaultDevice: string;
-  activeSnapshot: string | null;
-  snapshots: Array<{ name: string; createdAt: string }>;
+  beforeDir: string;
+  afterDir: string;
   hasGit: boolean;
 }
 
@@ -44,25 +46,26 @@ const toolbar = new Toolbar(
   },
   () => sendBoth({ source: "uai", type: "step", pane: "before" }, { source: "uai", type: "step", pane: "after" }),
   (ms) => sendBoth({ source: "uai", type: "seek", pane: "before", ms }, { source: "uai", type: "seek", pane: "after", ms }),
-  snapshot,
+  copyToBefore,
   adopt,
   reject
 );
 
+const viewControls = new ViewControls(panes);
 const editRelay = new EditRelay(sendTo, showToast);
 const instructionsPanel = new InstructionsPanel(showToast, () => panes.reload("after"));
 const selectMode = new ToolModeController(instructionsPanel, sendTo);
 const recorder = new Recorder(showToast);
 const portBadge = new PortBadge(showToast);
+const debugWindows = new DebugWindows(sendTo, showToast);
 document.querySelector("#fix")?.addEventListener("click", () => { void instructionsPanel.sendDrafts(true); });
 
 async function refreshState(): Promise<void> {
   const response = await fetch("/api/state");
   if (!response.ok) throw new Error("画面状態を取得できませんでした");
   currentState = await response.json() as StateApi;
-  document.querySelector("#before-title")!.textContent = currentState.activeSnapshot
-    ? `変更前(${currentState.activeSnapshot})`
-    : "変更前(スナップショットなし: 現在と同じ)";
+  document.querySelector("#before-title")!.textContent = `変更前(${currentState.beforeDir})`;
+  document.querySelector("#after-title")!.textContent = `変更後(${currentState.afterDir})`;
   if (!toolbar) return;
   toolbar.setDevices(currentState.devices, currentState.defaultDevice);
 }
@@ -84,23 +87,23 @@ function showToast(message: string): void {
   window.setTimeout(() => toast.classList.remove("show"), 3000);
 }
 
-async function snapshot(): Promise<void> {
+async function copyToBefore(): Promise<void> {
   try {
-    const response = await fetch("/api/snapshot", { method: "POST" });
-    const value = await response.json() as { name?: string; error?: string };
-    if (!response.ok) throw new Error(value.error || "スナップショットを作成できませんでした");
-    showToast(`スナップショットを作成しました: ${value.name}`);
+    const response = await fetch("/api/copy-to-before", { method: "POST" });
+    const value = await response.json() as { ok?: boolean; error?: string };
+    if (!response.ok || !value.ok) throw new Error(value.error || "変更後を変更前にコピーできませんでした");
+    showToast("変更後を変更前にコピーしました");
   } catch (cause) {
-    showToast(cause instanceof Error ? cause.message : "スナップショットを作成できませんでした");
+    showToast(cause instanceof Error ? cause.message : "変更後を変更前にコピーできませんでした");
   }
 }
 
 async function adopt(): Promise<void> {
   try {
     const response = await fetch("/api/adopt", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
-    const value = await response.json() as { ok?: boolean; snapshot?: string; gitError?: string; error?: string };
+    const value = await response.json() as { ok?: boolean; gitError?: string; error?: string };
     if (!response.ok || !value.ok) throw new Error(value.error || "採用できませんでした");
-    showToast(value.gitError ? `採用しました（git エラー: ${value.gitError}）` : `採用しました: ${value.snapshot}`);
+    showToast(value.gitError ? `採用しました（git エラー: ${value.gitError}）` : "採用しました");
   } catch (cause) {
     showToast(cause instanceof Error ? cause.message : "採用できませんでした");
   }
@@ -111,7 +114,7 @@ async function reject(): Promise<void> {
     const response = await fetch("/api/reject", { method: "POST" });
     const value = await response.json() as { ok?: boolean; error?: string };
     if (!response.ok || !value.ok) throw new Error(value.error || "却下できませんでした");
-    showToast("スナップショットまで戻しました");
+    showToast("変更前の内容に戻しました");
   } catch (cause) {
     showToast(cause instanceof Error ? cause.message : "却下できませんでした");
   }
@@ -120,7 +123,9 @@ async function reject(): Promise<void> {
 window.addEventListener("message", (message: MessageEvent) => {
   if (!isUaiMessage(message.data)) return;
   const data = message.data;
+  debugWindows.handleMessage(data);
   recorder.observe(data);
+  viewControls.handleMessage(data);
   if (data.type === "navigated") {
     const frame = document.querySelector(`#${data.pane}-frame`) as HTMLIFrameElement;
     frame.dataset.currentPath = data.path;
@@ -149,7 +154,7 @@ window.addEventListener("message", (message: MessageEvent) => {
   if (data.type === "edit") {
     const frame = document.querySelector(`#${data.pane}-frame`) as HTMLIFrameElement;
     void editRelay.postEdit(data.pane, frame.dataset.currentPath || "index.html", data.edit, data.elements);
-    instructionsPanel.toggle(true);
+    instructionsPanel.reveal();
   }
   if (data.type === "animations") toolbar.setAnimationMax(data.maxMs);
   if (data.type === "notFound") sendTo(data.pane, { source: "uai", type: "notFound", pane: data.pane });
@@ -167,13 +172,6 @@ socket.addEventListener("message", (event) => {
     }
   } catch {
     showToast("サーバー通知を処理できませんでした");
-  }
-});
-
-window.addEventListener("resize", () => {
-  if (currentState) {
-    const device = currentState.devices.find((item) => item.id === (document.querySelector("#device") as HTMLSelectElement).value);
-    if (device) panes.setDevice(device);
   }
 });
 

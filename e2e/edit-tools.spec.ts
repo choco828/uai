@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { resetBefore } from "./reset-before.js";
 
 function root(): string { return process.env.UAI_E2E_ROOT as string; }
 
@@ -11,6 +12,7 @@ async function resetMock(): Promise<void> {
   await writeFile(join(root(), ".uai", "prototype", "app.css"), `:root{--primary:#0000ff}body{margin:0}main{display:flex;flex-direction:column;padding:16px}button{padding:12px;background:var(--primary)}.box{min-height:80px;border:1px solid #999}.panel{padding:12px}`);
   await writeFile(join(root(), ".uai", "state.json"), JSON.stringify({ activeSnapshot: null }));
   await rm(join(root(), ".uai", "snapshots"), { recursive: true, force: true });
+  await resetBefore(root());
 }
 
 async function framePoint(page: Page, pane: "before" | "after", id: string, yRatio = 0.5): Promise<{ x: number; y: number }> {

@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { info } from "../core/log.js";
 import { DEFAULT_CONFIG, UaiConfig, writeConfig } from "../core/config.js";
 import { getConventions, UaiTarget } from "../core/templates.js";
+import { ensureBefore } from "../core/sides.js";
 
 export interface InitOptions {
   target?: UaiTarget;
@@ -26,12 +27,15 @@ export async function initProject(options: InitOptions = {}): Promise<string[]> 
     created.push(".uai/config.json（既存のためスキップ）");
   }
 
-  await writeIfMissing(root, join(root, ".uai", ".gitignore"), "snapshots/\nreports/\nruntime.json\nstate.json\n", created);
+  await writeIfMissing(root, join(root, ".uai", ".gitignore"), "snapshots/\nbackups/\nreports/\nruntime.json\nstate.json\n", created);
   await writeIfMissing(root, join(root, ".uai", "prototype", "index.html"), homeHtml(), created);
   await writeIfMissing(root, join(root, ".uai", "prototype", "settings.html"), settingsHtml(), created);
   await writeIfMissing(root, join(root, ".uai", "prototype", "tokens.css"), tokensCss(), created);
   await writeIfMissing(root, join(root, ".uai", "prototype", "app.css"), appCss(), created);
   await writeIfMissing(root, join(root, ".uai", "prototype", "UAI_CONVENTIONS.md"), getConventions(target), created);
+  const beforeExisted = await exists(join(root, ".uai", "before"));
+  await ensureBefore(root);
+  if (!beforeExisted) created.push(".uai/before");
 
   const cliPath = resolve(dirname(fileURLToPath(import.meta.url)), "..", "cli.js");
   // cmd.exe は bat を OEM コードページで読むため、日本語を含む絶対パスを bat に直接書くと文字化けする。
@@ -84,19 +88,31 @@ async function updateAgentGuide(root: string, agent: "claude" | "codex" | "gener
 function agentGuide(): string {
   return `# UAI の使い方
 
-UI の変更を「UAI 経由で」と頼まれたら、まず \`uai_snapshot\` を呼び、\`.uai/prototype/\` を編集し、\`uai_open\` で人に見せてください。
+UAI は、変更前と変更後の 2 つのモックを並べて比べるツールです。
+- 変更前: \`.uai/before/\`
+- 変更後: \`.uai/prototype/\`(正本。採用するとこちらが実アプリへ移植される)
 
+どちらのフォルダも直接編集してかまいません。保存すると UAI の画面に自動で反映されます。
+対照実験として、比べたい 2 案をそれぞれのフォルダに作ってください。最初のモックを作り直すときは、両方を直してかまいません。
+
+- 変更後を変更前にそろえたいとき: \`uai_copy_after_to_before\`
+- 変更前を変更後にそろえたいとき: \`uai_copy_before_to_after\`
+- 上書きされた側は \`.uai/backups/\` に退避されます。
 - モックの約束事は \`.uai/prototype/UAI_CONVENTIONS.md\` を確認してください。
-- 採用されたら実アプリへ移植してください。
-- MCPツール一覧: \`uai_open\`、\`uai_status\`、\`uai_snapshot\`、\`uai_get_instructions\`、\`uai_set_instruction_status\`、\`uai_port_queue\`、\`uai_port_diff\`、\`uai_mark_ported\`、\`uai_verify_mapping\`、\`uai_compare_real\`
+- 人に見せるときは \`uai_open\` を呼んでください。
+- MCP ツール一覧: \`uai_open\`、\`uai_status\`、\`uai_copy_after_to_before\`、\`uai_copy_before_to_after\`、\`uai_get_instructions\`、\`uai_set_instruction_status\`、\`uai_port_queue\`、\`uai_port_diff\`、\`uai_mark_ported\`、\`uai_verify_mapping\`、\`uai_compare_real\`、\`uai_list_scenarios\`、\`uai_save_scenario\`、\`uai_evaluate\`、\`uai_get_report\`、\`uai_get_debug_values\`
+
+## デバッグ用ミニウィンドウ
+- 演出の確認用ボタンや、調整したい数値（揺れの強さ、時間など）はモックの \`uai.panel()\` APIでミニウィンドウに出す。
+- 数値は CSS 変数かモック内の変数に入れ、スライダーから書き換える。
+- 人が調整した値は \`uai_get_debug_values\`（CLIでは \`uai debug-values\`）で読み、実アプリへ移植する。
 
 ## 人から「UAI の指示を反映して」と言われたら
-1. 編集の前に \`uai_snapshot\` を呼ぶ（変更前と比べるため）。
-2. \`uai_get_instructions\` で未対応の指示を取得する。
-3. 各指示を \`in_progress\` にする。
-4. \`elements[].id\` / \`target\` を手掛かりに \`.uai/prototype/\` を編集する。
-5. 終わった指示を \`done\` にする。
-6. \`uai_open\` で人に確認してもらう。
+1. \`uai_get_instructions\` で未対応の指示を取得する。
+2. 各指示を \`in_progress\` にする。
+3. \`elements[].id\` / \`target\` を手掛かりに \`.uai/prototype/\`(変更後)を編集する。
+4. 終わった指示を \`done\` にする。
+5. \`uai_open\` で人に確認してもらう。
 
 ## 仮の変更(edit)の読み方
 - bucket / token: \`tokens.css\` の指定された変数を書き換える。

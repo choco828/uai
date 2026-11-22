@@ -13,7 +13,7 @@ export async function isGitRepo(root: string): Promise<boolean> {
 
 export function commitPaths(root: string, message: string): Promise<string> {
   return new Promise((resolve, reject) => {
-    execFile("git", ["add", "--", ".uai/prototype", ".uai/port-queue.json"], { cwd: root }, (addError) => {
+    execFile("git", ["add", "--", ".uai/prototype", ".uai/before", ".uai/port-queue.json"], { cwd: root }, (addError) => {
       if (addError) {
         reject(addError);
         return;

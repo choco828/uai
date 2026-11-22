@@ -3,9 +3,10 @@ import { initProject } from "./commands/init.js";
 import { openProject } from "./commands/open.js";
 import { serveCommand } from "./commands/serve.js";
 import { runMcp } from "./commands/mcp.js";
-import { snapshotCommand } from "./commands/snapshot.js";
+import { copyToBeforeCommand, copyToAfterCommand } from "./commands/copy.js";
 import { info, error } from "./core/log.js";
 import { verifyCommand } from "./core/porting/cli.js";
+import { mcpGetDebugValues } from "./mcp/tools.js";
 
 const args = process.argv.slice(2);
 const command = args[0];
@@ -17,8 +18,11 @@ async function main(): Promise<void> {
     info("  uai open [--no-browser]");
     info("  uai serve");
     info("  uai mcp");
-    info("  uai snapshot");
+    info("  uai copy-to-before");
+    info("  uai copy-to-after");
+    info("  uai snapshot (copy-to-before の別名)");
     info("  uai verify");
+    info("  uai debug-values");
     return;
   }
   if (command === "init") {
@@ -35,12 +39,21 @@ async function main(): Promise<void> {
     process.exitCode = await serveCommand();
     return;
   }
-  if (command === "snapshot") {
-    await snapshotCommand();
+  if (command === "copy-to-before" || command === "snapshot") {
+    await copyToBeforeCommand();
+    return;
+  }
+  if (command === "copy-to-after") {
+    await copyToAfterCommand();
     return;
   }
   if (command === "verify") {
     process.exitCode = await verifyCommand(process.cwd(), info);
+    return;
+  }
+  if (command === "debug-values") {
+    const values = await mcpGetDebugValues(process.cwd());
+    process.stdout.write(JSON.stringify(values, null, 2) + "\n");
     return;
   }
   if (command === "mcp") {

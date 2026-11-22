@@ -23,7 +23,7 @@ export class Recorder {
   }
 
   private createControls(): void {
-    const toolbar = document.querySelector("#toolbar") as HTMLElement;
+    const toolbar = (document.querySelector("#toolbar-evaluation") || document.querySelector("#toolbar")) as HTMLElement;
     const host = document.createElement("div"); host.className = "record-controls";
     host.innerHTML = '<button id="record" type="button">記録</button><button id="record-capture" type="button" hidden>キャプチャ</button><input id="record-name" aria-label="シナリオ名" placeholder="シナリオ名" hidden><button id="record-save" type="button" hidden>保存</button>';
     toolbar.append(host);

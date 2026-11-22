@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { resetBefore } from "./reset-before.js";
 
 function root(): string { return process.env.UAI_E2E_ROOT as string; }
 
@@ -14,9 +15,10 @@ async function resetMock(): Promise<void> {
   await writeFile(join(root(), ".uai", "prototype", "app.css"), "body{font-family:sans-serif}button{min-height:48px}.open{color:green}");
   await writeFile(join(root(), ".uai", "state.json"), JSON.stringify({ activeSnapshot: null }));
   await rm(join(root(), ".uai", "snapshots"), { recursive: true, force: true });
+  await resetBefore(root());
 }
 
-const SETTLE_MS = 800;
+const SETTLE_MS = 1200;
 
 test.beforeEach(async () => {
   await resetMock();

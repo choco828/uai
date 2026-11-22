@@ -8,7 +8,7 @@ test("採用の差分を表示し、移植済みにできる", async ({ page, re
   await writeFile(join(root, ".uai", "port-queue.json"), "[]\n");
   await page.goto(process.env.UAI_E2E_URL as string);
   const base = process.env.UAI_E2E_URL as string;
-  const snapshot = await request.post(new URL("/api/snapshot", base).toString());
+  const snapshot = await request.post(new URL("/api/copy-to-before", base).toString());
   expect(snapshot.ok()).toBe(true);
   const prototypeFile = join(root, ".uai", "prototype", "index.html");
   const original = await readFile(prototypeFile, "utf8");

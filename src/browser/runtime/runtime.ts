@@ -5,6 +5,8 @@ import { enterSelectMode, exitSelectMode, isSelecting, highlight, clearHighlight
 import { enterBucketMode, exitBucketMode, isBucketMode, setBucketConfig, reportTokens, applyEdit as applyBucketEdit } from "./bucket.js";
 import { enterMoveMode, exitMoveMode, isMoveMode, applyEdit as applyMoveEdit } from "./move.js";
 import type { Edit } from "../../shared/edits.js";
+import { installViewInput } from "./view-input.js";
+import { handleDebugMessage, installDebugBridge } from "./debug-bridge.js";
 
 const paneElement = Array.from(document.scripts).find((script) => script.dataset.uaiPane) as HTMLScriptElement | undefined;
 const pane = paneElement?.dataset.uaiPane as PaneName | undefined;
@@ -21,6 +23,7 @@ if (pane) {
   }
 
   function reportReady(): void {
+    installDebugBridge(currentPane, send);
     send({ source: "uai", type: "ready", pane: currentPane, path: getPanePath() });
     if (currentPane === "after") reportTokens(currentPane);
   }
@@ -214,6 +217,7 @@ if (pane) {
     if (!isUaiMessage(message.data)) return;
     const data = message.data;
     if (data.pane !== currentPane) return;
+    handleDebugMessage(data);
     if (data.type === "replay") replay(data.event);
     if (data.type === "navigate") location.href = new URL(`/pane/${currentPane}/${data.path}`, location.origin).href;
     if (data.type === "setRate") { rate = data.rate; applyToNew(); }
@@ -264,5 +268,6 @@ if (pane) {
 
   addEventListener("hashchange", () => send({ source: "uai", type: "navigated", pane: currentPane, path: getPanePath() }));
   send({ source: "uai", type: "navigated", pane: currentPane, path: getPanePath() });
+  installViewInput(currentPane, send);
   reportReady();
 }

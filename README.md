@@ -22,8 +22,10 @@ AI に「UAI を作って」と頼むと、AI が `uai init --target <移植先>
 |---|---|
 | `uai init [--target unity-ugui\|unity-uitk\|compose\|web] [--agent claude\|codex\|generic]` | 初期設定 |
 | `uai open [--no-browser]` | サーバーを起動してブラウザで開く |
-| `uai snapshot` | 現在のモックを「変更前」として保存する |
+| `uai copy-to-before` | 変更後の内容で変更前を置き換える |
+| `uai copy-to-after` | 変更前の内容で変更後を置き換える（却下） |
 | `uai verify` | モックの `data-uai-target` が実アプリに存在するかを検証する |
+| `uai debug-values` | デバッグ用ミニウィンドウで調整した値を JSON で表示する |
 | `uai mcp` | MCP サーバー(AI 用) |
 
 ## 画面でできること
@@ -42,10 +44,11 @@ AI に「UAI を作って」と頼むと、AI が `uai init --target <移植先>
 
 | ツール | 用途 |
 |---|---|
-| `uai_open` / `uai_status` / `uai_snapshot` | 起動、状態の確認、変更前の保存 |
+| `uai_open` / `uai_status` / `uai_copy_after_to_before` / `uai_copy_before_to_after` | 起動、状態の確認、両フォルダの同期操作 |
 | `uai_get_instructions` / `uai_set_instruction_status` | 人の指示を受け取り、状態を更新する |
 | `uai_list_scenarios` / `uai_save_scenario` / `uai_evaluate` / `uai_get_report` | 評価(段階 0: テキスト、段階 1: 切り抜き画像、段階 2: 全体の画像) |
 | `uai_port_queue` / `uai_port_diff` / `uai_mark_ported` | 移植待ちの確認と完了の記録 |
+| `uai_get_debug_values` | デバッグ用ミニウィンドウで調整した値を取得する |
 | `uai_verify_mapping` / `uai_compare_real` | 対応表の検証と、実機(adb / 画像 / URL)のスクリーンショットとの比較 |
 
 ## 開発

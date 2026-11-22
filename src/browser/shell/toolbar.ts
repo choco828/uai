@@ -14,7 +14,7 @@ export class Toolbar {
     private readonly onPause: (paused: boolean) => void,
     private readonly onStep: () => void,
     private readonly onSeek: (ms: number) => void,
-    private readonly onSnapshot: () => void,
+    private readonly onCopyToBefore: () => void,
     private readonly onAdopt: () => void,
     private readonly onReject: () => void
   ) {
@@ -44,8 +44,12 @@ export class Toolbar {
       this.onPause(this.paused);
     });
     document.querySelector("#step")?.addEventListener("click", () => this.onStep());
-    document.querySelector("#seek")?.addEventListener("input", (event) => this.onSeek(Number((event.target as HTMLInputElement).value)));
-    document.querySelector("#snapshot")?.addEventListener("click", () => this.onSnapshot());
+    document.querySelector("#seek")?.addEventListener("input", (event) => {
+      const ms = Number((event.target as HTMLInputElement).value);
+      showSeek(ms);
+      this.onSeek(ms);
+    });
+    document.querySelector("#copy-to-before")?.addEventListener("click", () => this.onCopyToBefore());
     document.querySelector("#adopt")?.addEventListener("click", () => this.onAdopt());
     const reject = document.querySelector("#reject") as HTMLButtonElement;
     reject.addEventListener("click", () => this.armReject(reject));
@@ -90,4 +94,9 @@ export class Toolbar {
     button.textContent = "却下";
     this.onReject();
   }
+}
+
+function showSeek(ms: number): void {
+  const output = document.querySelector("#seek-output");
+  if (output) output.textContent = `${Math.round(ms)} ms`;
 }

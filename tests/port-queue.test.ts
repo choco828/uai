@@ -3,7 +3,7 @@ import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DEFAULT_CONFIG, writeConfig } from "../src/core/config.js";
-import { createSnapshot } from "../src/core/snapshots.js";
+import { copyAfterToBefore } from "../src/core/sides.js";
 import { adopt, reject } from "../src/core/adopt.js";
 import { createInstruction, setInstructionStatus, readInstructions } from "../src/core/instructions.js";
 import { readPortDiff, readPortQueue } from "../src/core/porting/queue.js";
@@ -23,7 +23,7 @@ afterEach(async () => { await Promise.all(roots.splice(0).map((root) => rm(root,
 describe("移植キュー", () => {
   it("採用時に差分と変更ファイル、done 指示を保存する", async () => {
     const root = await project();
-    await createSnapshot(root);
+    await copyAfterToBefore(root);
     const instruction = await createInstruction(root, { comment: "余白を調整", pane: "after", screen: "index.html", device: "pixel8", rect: [0, 0, 10, 10], elements: [] });
     await setInstructionStatus(root, instruction.id, "done");
     await writeFile(join(root, ".uai", "prototype", "index.html"), "<main>after</main>\n");
@@ -40,7 +40,7 @@ describe("移植キュー", () => {
   it("バイナリファイルは行差分にせず、変化だけを記録する", async () => {
     const root = await project();
     await writeFile(join(root, ".uai", "prototype", "icon.png"), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00, 0x01]));
-    await createSnapshot(root);
+    await copyAfterToBefore(root);
     await writeFile(join(root, ".uai", "prototype", "icon.png"), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00, 0x02]));
     await adopt(root, "アイコン変更");
     const [entry] = await readPortQueue(root);
@@ -55,7 +55,7 @@ describe("移植キュー", () => {
     const done = await createInstruction(root, { comment: "完了済み", pane: "after", screen: "index.html", device: "pixel8", rect: [0, 0, 1, 1], elements: [] });
     const pending = await createInstruction(root, { comment: "保留", pane: "after", screen: "index.html", device: "pixel8", rect: [0, 0, 1, 1], elements: [] });
     await setInstructionStatus(root, done.id, "done"); await setInstructionStatus(root, pending.id, "in_progress");
-    await createSnapshot(root);
+    await copyAfterToBefore(root);
     await writeFile(join(root, ".uai", "prototype", "index.html"), "<main>changed</main>");
     await reject(root);
     const items = await readInstructions(root);
@@ -65,7 +65,7 @@ describe("移植キュー", () => {
 
   it("移植済みを記録し、既定の MCP キューから外す", async () => {
     const root = await project();
-    await createSnapshot(root); await writeFile(join(root, ".uai", "prototype", "index.html"), "<main>adopted</main>"); await adopt(root);
+    await copyAfterToBefore(root); await writeFile(join(root, ".uai", "prototype", "index.html"), "<main>adopted</main>"); await adopt(root);
     const [entry] = await mcpPortQueue(root);
     expect(entry.diff).toContain("index.html");
     expect(await mcpPortDiff(root, entry.id)).toContain("adopted");

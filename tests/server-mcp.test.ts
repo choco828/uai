@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { DEFAULT_CONFIG } from "../src/core/config.js";
 import { startServer } from "../src/server/server.js";
 import { writeInstructions } from "../src/core/instructions.js";
-import { mcpStatus, mcpSnapshot, mcpGetInstructions, mcpSetInstructionStatus, mcpPortQueue } from "../src/mcp/tools.js";
+import { mcpStatus, mcpCopyAfterToBefore, mcpCopyBeforeToAfter, mcpGetInstructions, mcpSetInstructionStatus, mcpPortQueue, mcpGetDebugValues } from "../src/mcp/tools.js";
 import WebSocket from "ws";
 import { openProject } from "../src/commands/open.js";
 import { textResult } from "../src/commands/mcp.js";
@@ -27,6 +27,21 @@ afterEach(async () => {
 });
 
 describe("サーバー統合", () => {
+  it("デバッグ値をGET・PUTでき、不正な形式は400になる", async () => {
+    const root = await project();
+    const server = await startServer(root);
+    try {
+      const base = `http://127.0.0.1:${server.port}`;
+      expect(await (await fetch(`${base}/api/debug-values`)).json()).toEqual({});
+      const value = { 演出: { 幅: { type: "slider", default: 50, linked: true, before: 50, after: 50, unit: "px", min: 10, max: 200, step: 1 } } };
+      const put = await fetch(`${base}/api/debug-values`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(value) });
+      expect(put.status).toBe(200);
+      expect(await (await fetch(`${base}/api/debug-values`)).json()).toEqual(value);
+      expect((await fetch(`${base}/api/debug-values`, { method: "PUT", body: "{" })).status).toBe(400);
+    } finally {
+      await server.close();
+    }
+  });
   it("health・state・pane・snapshot・rejectを提供する", async () => {
     const root = await project();
     const server = await startServer(root);
@@ -40,9 +55,9 @@ describe("サーバー統合", () => {
       const paneResponse = await fetch(`${base}/pane/after/index.html`);
       const paneHtml = await paneResponse.text();
       expect(paneHtml).toContain('data-uai-pane="after"');
-      expect(paneResponse.headers.get("x-uai-no-snapshot")).toBeNull();
       const beforeResponse = await fetch(`${base}/pane/before/index.html`);
-      expect(beforeResponse.headers.get("x-uai-no-snapshot")).toBe("1");
+      expect(beforeResponse.ok).toBe(true);
+      expect((await fetch(`${base}/api/copy-to-before`, { method: "POST" })).ok).toBe(true);
       expect((await fetch(`${base}/api/snapshot`, { method: "POST" })).ok).toBe(true);
       const rejectResponse = await fetch(`${base}/api/reject`, { method: "POST" });
       expect(rejectResponse.ok).toBe(true);
@@ -51,7 +66,8 @@ describe("サーバー統合", () => {
       expect((await fetch(`${base}/pane/after/missing.html`)).status).toBe(404);
       expect((await fetch(`${base}/`, { method: "POST" })).status).toBe(404);
       expect((await openProject(root, true)).url).toBe(base + "/");
-      expect((await mcpSnapshot(root)).name).toBeTruthy();
+      expect((await mcpCopyAfterToBefore(root)).backup).toBeTruthy();
+      expect((await mcpCopyBeforeToAfter(root)).backup).toBeTruthy();
       expect((await fetch(`${base}/api/instructions`)).ok).toBe(true);
       const validEdit = await fetch(`${base}/api/instructions`, {
         method: "POST", headers: { "content-type": "application/json" },
@@ -112,17 +128,22 @@ describe("MCPツール", () => {
     const root = await project();
     await writeInstructions(root, [{ id: "i1", text: "余白", status: "pending", createdAt: "2026-01-01" }]);
     expect((await mcpStatus(root)).target).toBe("web");
-    expect((await mcpSnapshot(root)).name).toBeTruthy();
+    const status = await mcpStatus(root);
+    expect(status.beforeDir).toBe(join(root, ".uai", "before"));
+    expect(status.afterDir).toBe(join(root, ".uai", "prototype"));
+    expect((await mcpCopyAfterToBefore(root)).backup).toBeTruthy();
+    expect((await mcpCopyBeforeToAfter(root)).backup).toBeTruthy();
     expect(await mcpGetInstructions(root, "pending")).toHaveLength(1);
     expect((await mcpSetInstructionStatus(root, "i1", "done")).status).toBe("done");
     expect(await mcpPortQueue(root)).toEqual([]);
     expect(await mcpGetInstructions(root, "adopted")).toEqual([]);
+    expect(await mcpGetDebugValues(root)).toEqual({});
   });
   it("未初期化プロジェクトでは利用者向けエラーになる", async () => {
     const root = await project();
     await rm(join(root, ".uai"), { recursive: true, force: true });
     await expect(mcpStatus(root)).rejects.toThrow("uai init を先に実行してください");
-    await expect(mcpSnapshot(root)).rejects.toThrow("uai init を先に実行してください");
+    await expect(mcpCopyAfterToBefore(root)).rejects.toThrow("uai init を先に実行してください");
     await expect(mcpGetInstructions(root)).rejects.toThrow("uai init を先に実行してください");
     await expect(mcpSetInstructionStatus(root, "1", "done")).rejects.toThrow("uai init を先に実行してください");
     await expect(mcpPortQueue(root)).rejects.toThrow("uai init を先に実行してください");

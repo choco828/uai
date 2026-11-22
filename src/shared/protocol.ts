@@ -1,5 +1,6 @@
 import type { ElementInfo } from "./describe.js";
 import type { Edit } from "./edits.js";
+import type { DebugPanelDef, DebugValue } from "./debug.js";
 
 export type PaneName = "before" | "after";
 
@@ -17,6 +18,8 @@ export interface SyncEvent {
 
 export type UaiMessage =
   | { source: "uai"; type: "ready"; pane: PaneName; path: string }
+  | { source: "uai"; type: "debugPanels"; pane: PaneName; panels: DebugPanelDef[] }
+  | { source: "uai"; type: "debugInvoke"; pane: PaneName; panel: string; label: string; value?: DebugValue }
   | { source: "uai"; type: "event"; pane: PaneName; event: SyncEvent }
   | { source: "uai"; type: "navigated"; pane: PaneName; path: string }
   | { source: "uai"; type: "animations"; pane: PaneName; maxMs: number }
@@ -38,7 +41,9 @@ export type UaiMessage =
   | { source: "uai"; type: "clearHighlight"; pane: PaneName }
   | { source: "uai"; type: "selection"; pane: PaneName; path: string; rect: [number, number, number, number]; elements: ElementInfo[] }
   | { source: "uai"; type: "selectCancel"; pane: PaneName }
-  | { source: "uai"; type: "notFound"; pane: PaneName };
+  | { source: "uai"; type: "notFound"; pane: PaneName }
+  | { source: "uai"; type: "viewZoom"; pane: PaneName; deltaY: number; deltaMode: number; x: number; y: number }
+  | { source: "uai"; type: "viewPan"; pane: PaneName; dx: number; dy: number };
 
 export function isUaiMessage(value: unknown): value is UaiMessage {
   if (!value || typeof value !== "object") return false;

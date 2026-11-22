@@ -1,6 +1,7 @@
 import { test, expect, type BrowserContext, type Page } from "@playwright/test";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { resetBefore } from "./reset-before.js";
 
 function root(): string {
   return process.env.UAI_E2E_ROOT as string;
@@ -24,6 +25,7 @@ document.querySelector("#open-settings").onclick=()=>location.href="settings.htm
   await writeFile(join(root(), ".uai", "prototype", "settings.html"), "<html lang=\"ja\"><head><meta charset=\"utf-8\"></head><body><h1>設定画面</h1></body></html>");
   await writeFile(join(root(), ".uai", "state.json"), JSON.stringify({ activeSnapshot: null }));
   await rm(join(root(), ".uai", "snapshots"), { recursive: true, force: true });
+  await resetBefore(root());
 }
 
 async function selectHeader(page: Page): Promise<void> {
@@ -55,7 +57,7 @@ async function addHeaderDraft(page: Page, comment = "余白を詰める"): Promi
 }
 
 // prototype の書き換えによるサーバーの自動更新(監視の間隔 + デバウンス)が落ち着くのを待ってから始める
-const SETTLE_MS = 800;
+const SETTLE_MS = 1200;
 test.beforeEach(async () => {
   await resetMock();
   await new Promise((resolveSettle) => setTimeout(resolveSettle, SETTLE_MS));

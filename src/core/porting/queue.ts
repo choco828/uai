@@ -1,4 +1,4 @@
-import { mkdir, readFile, readdir, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { join, relative, resolve, sep } from "node:path";
 import { createHash } from "node:crypto";
 import { getPaths } from "../paths.js";
@@ -15,7 +15,7 @@ export interface PortQueueItem {
 export async function appendAdoption(root: string, base: Pick<PortQueueItem, "id" | "adoptedAt" | "fromSnapshot" | "summary">): Promise<PortQueueItem> {
   const paths = getPaths(root);
   const queue = await readPortQueue(root);
-  const changes = await comparePrototype(root, base.fromSnapshot);
+  const changes = await comparePrototype(root);
   const instructions = await readInstructions(root);
   const done = instructions.filter((item) => item.status === "done");
   const nextInstructions = instructions.map((item) => item.status === "done" ? { ...item, status: "adopted" as const, updatedAt: base.adoptedAt } : item);
@@ -23,7 +23,7 @@ export async function appendAdoption(root: string, base: Pick<PortQueueItem, "id
   const diffFile = `.uai/port/${safeName(base.id)}.diff`;
   await mkdir(join(paths.uai, "port"), { recursive: true });
   await writeFile(join(root, diffFile), changes.diff, "utf8");
-  const entry: PortQueueItem = { ...base, diffFile, files: changes.files, instructions: done.map((item) => item.id), ported: false };
+  const entry: PortQueueItem = { ...base, fromSnapshot: null, diffFile, files: changes.files, instructions: done.map((item) => item.id), ported: false };
   await writeFile(paths.portQueue, `${JSON.stringify([...queue, entry], null, 2)}\n`, "utf8");
   return entry;
 }
@@ -63,10 +63,9 @@ export async function rejectDoneInstructions(root: string): Promise<void> {
   await writeInstructions(root, instructions.map((item) => item.status === "done" ? { ...item, status: "rejected", updatedAt: now } : item));
 }
 
-async function comparePrototype(root: string, snapshotName: string | null): Promise<{ files: PortFile[]; diff: string }> {
+export async function comparePrototype(root: string): Promise<{ files: PortFile[]; diff: string }> {
   const paths = getPaths(root);
-  const oldRoot = snapshotName && safeSnapshotName(snapshotName) ? join(paths.snapshots, snapshotName) : "";
-  const oldFiles = oldRoot && await isDirectory(oldRoot) ? await listFiles(oldRoot) : new Map<string, string>();
+  const oldFiles = await listFiles(paths.before);
   const newFiles = await listFiles(paths.prototype);
   const names = [...new Set([...oldFiles.keys(), ...newFiles.keys()])].sort();
   const files: PortFile[] = [];
@@ -109,14 +108,5 @@ function isBinary(text: string | undefined): boolean {
   return text?.startsWith(BINARY_MARK) ?? false;
 }
 
-async function isDirectory(path: string): Promise<boolean> {
-  try { return (await stat(path)).isDirectory(); }
-  catch { return false; }
-}
-
 function safeName(id: string): string { return id.replace(/[^A-Za-z0-9._-]/g, "_"); }
 
-function safeSnapshotName(name: string): boolean {
-  const expected = /^\d{8}-\d{6}-\d{3}$/;
-  return expected.test(name) && !name.includes("..") && !name.includes("/") && !name.includes("\\");
-}

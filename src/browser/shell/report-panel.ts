@@ -48,7 +48,7 @@ export class ReportPanel {
   }
 
   private createControls(): void {
-    const toolbar = document.querySelector("#toolbar") as HTMLElement;
+    const toolbar = (document.querySelector("#toolbar-evaluation") || document.querySelector("#toolbar")) as HTMLElement;
     const controls = document.createElement("div");
     controls.className = "evaluation-controls";
     controls.innerHTML = '<select id="scenario-select" aria-label="評価シナリオ" disabled></select><button id="evaluate" type="button" disabled>評価</button>';

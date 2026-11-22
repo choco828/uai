@@ -6,11 +6,14 @@ export interface UaiPaths {
   uai: string;
   config: string;
   prototype: string;
+  before: string;
+  backups: string;
   snapshots: string;
   runtime: string;
   state: string;
   instructions: string;
   portQueue: string;
+  debugValues: string;
   gitignore: string;
 }
 
@@ -31,11 +34,14 @@ export function getPaths(root: string): UaiPaths {
     uai,
     config: join(uai, "config.json"),
     prototype: join(uai, "prototype"),
+    before: join(uai, "before"),
+    backups: join(uai, "backups"),
     snapshots: join(uai, "snapshots"),
     runtime: join(uai, "runtime.json"),
     state: join(uai, "state.json"),
     instructions: join(uai, "instructions.json"),
     portQueue: join(uai, "port-queue.json"),
+    debugValues: join(uai, "debug-values.json"),
     gitignore: join(uai, ".gitignore")
   };
 }

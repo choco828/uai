@@ -19,7 +19,7 @@ export class PortBadge {
     this.popover.id = "port-queue-popover";
     this.popover.className = "port-queue-popover";
     this.popover.hidden = true;
-    document.querySelector("#toolbar")?.append(this.button);
+    (document.querySelector("#toolbar-queue") || document.querySelector("#toolbar"))?.append(this.button);
     document.body.append(this.popover);
     this.button.addEventListener("click", () => { void this.toggle(); });
     document.addEventListener("pointerdown", (event) => {

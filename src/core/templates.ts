@@ -12,5 +12,18 @@ export function getConventions(target: UaiTarget): string {
 ## 共通
 - アニメーションは CSS または Web Animations API だけを使います。
 - \`transition-timing-function\` には \`tokens.css\` のイージング変数を使います。
+
+## デバッグ用ミニウィンドウ
+\`\`\`js
+const panel = uai.panel("ダメージ演出");
+panel.button("ダメージを与える", () => playDamage());
+panel.slider("揺れの強さ", { min: 0, max: 30, step: 1, value: 8, unit: "px" }, (v) => {
+  document.documentElement.style.setProperty("--shake", v + "px");
+});
+panel.toggle("スローモーション", false, (on) => { /* ... */ });
+\`\`\`
+- 演出の確認用ボタンや、調整したい数値（揺れの強さ、時間など）はミニウィンドウに出す。
+- 数値は CSS 変数かモック内の変数に入れ、スライダーから書き換える。
+- 人が調整した値は \`uai_get_debug_values\`（CLIでは \`uai debug-values\`）で読み、実アプリへ移植する。
 `;
 }
