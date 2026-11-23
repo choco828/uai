@@ -24,6 +24,19 @@ if (pane) {
     window.parent.postMessage(message, location.origin);
   }
 
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && isSelecting()) return;
+    const target = event.target;
+    const typing = target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement
+      || (target instanceof HTMLElement && target.isContentEditable);
+    const undoKey = (event.ctrlKey || event.metaKey) && ["z", "y"].includes(event.key.toLowerCase());
+    if (undoKey && typing) return;
+    if (!undoKey && event.key !== "Escape") return;
+    // Esc はページ側の処理(ダイアログを閉じるなど)も生かすため、止めずに中継だけする
+    if (undoKey) { event.preventDefault(); event.stopPropagation(); }
+    send({ source: "uai", type: "key", pane: currentPane, key: event.key, ctrlKey: event.ctrlKey, metaKey: event.metaKey, shiftKey: event.shiftKey });
+  }, true);
+
   function reportReady(): void {
     installDebugBridge(currentPane, send);
     send({ source: "uai", type: "ready", pane: currentPane, path: getPanePath() });
@@ -303,7 +316,7 @@ if (pane) {
   addEventListener("hashchange", () => send({ source: "uai", type: "navigated", pane: currentPane, path: getPanePath() }));
   if (currentPane === "after") {
     document.addEventListener("contextmenu", (event) => {
-      if (isSelecting() || isBucketMode() || isMoveMode()) return;
+      if (isSelecting() || isBucketMode()) return;
       const target = event.target instanceof Element ? event.target : null;
       const element = target?.closest("[data-uai-id]");
       if (!element) return;

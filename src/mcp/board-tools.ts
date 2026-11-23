@@ -24,7 +24,7 @@ export async function mcpBoardShow(cwd: string, boardName: string): Promise<unkn
   const original = await readFile(join(root, ".uai", "boards", board.name, "original", "part.html"), "utf8");
   const instructions = await readInstructions(root);
   const cardInstructions = (letter: string) => instructions
-    .filter((item) => item.screen === `card:${board.name}:${letter}` && ["draft", "pending", "in_progress"].includes(item.status))
+    .filter((item) => item.screen === `card:${board.name}:${letter}` && ["pending", "in_progress"].includes(item.status))
     .map(({ id, status, comment, edit }) => ({ id, status, comment, edit }));
   return {
     name: board.name, target: board.target, screen: board.screen, width: board.width, height: board.height,

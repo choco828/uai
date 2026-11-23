@@ -35,16 +35,15 @@
     <div id="toolbar-evaluation" class="group" role="group" aria-label="評価"></div>
     <div id="toolbar-queue" class="group" role="group" aria-label="指示と移植">
       <button id="toggle-instructions" type="button" data-icon="list" data-tip="指示の一覧"></button>
-      <button id="fix" type="button" data-icon="send" data-tip="未送信の指示を AI に渡す(修正を依頼)"></button>
     </div>
   </header>
   <div id="bucket-palette" class="bucket-palette" hidden></div>
   <div id="shell" class="shell">
     <nav id="tool-palette" class="tool-palette" aria-label="ツール">
       <button id="object-mode" type="button" aria-pressed="true" data-icon="pointer" data-tip="選択" data-key="V"></button>
+      <button id="interact-mode" type="button" aria-pressed="false" data-icon="hand" data-tip="操作(変更前も変更後も、画面のボタンをそのまま押せる。窓はタイトルで動かす)" data-key="I"></button>
       <button id="select-mode" type="button" aria-pressed="false" data-icon="marquee" data-tip="範囲指定(囲んで指示を書く)" data-key="R"></button>
       <button id="bucket-mode" type="button" aria-pressed="false" data-icon="bucket" data-tip="バケツ" data-key="B"></button>
-      <button id="move-mode" type="button" aria-pressed="false" data-icon="move" data-tip="移動" data-key="M"></button>
       <span class="palette-separator"></span>
       <button id="note-mode" type="button" aria-pressed="false" data-icon="note" data-tip="メモ" data-key="N"></button>
       <button id="pen-mode" type="button" aria-pressed="false" data-icon="pen" data-tip="ペン" data-key="P"></button>

@@ -7,7 +7,7 @@ import type { Edit } from "../shared/edits.js";
 import { describeEdit } from "../shared/edits.js";
 import { z as zod } from "zod";
 
-export const InstructionStatus = z.enum(["draft", "pending", "in_progress", "done", "adopted", "rejected"]);
+export const InstructionStatus = z.enum(["pending", "in_progress", "done", "adopted", "rejected"]);
 export type InstructionStatus = z.infer<typeof InstructionStatus>;
 
 export const ElementSchema = z.object({
@@ -90,7 +90,8 @@ export async function readInstructions(root: string): Promise<Instruction[]> {
         createdAt: legacy.createdAt,
         updatedAt: legacy.createdAt
       };
-      const parsed = InstructionSchema.safeParse(candidate);
+      const normalized = "status" in candidate && candidate.status === "draft" ? { ...candidate, status: "pending" } : candidate;
+      const parsed = InstructionSchema.safeParse(normalized);
       if (!parsed.success) {
         error(`不正な指示を読み飛ばしました: ${String(legacy.id || "IDなし")}`);
         continue;
@@ -119,7 +120,7 @@ export async function createInstruction(root: string, input: InstructionInput): 
   const random = Math.floor(Math.random() * 65536).toString(36).padStart(4, "0").slice(-4);
   const instruction: Instruction = {
     id: `ins-${Date.now().toString(36)}-${random}`,
-    status: "draft",
+    status: "pending",
     comment: input.comment.trim() || (input.edit ? describeEdit(input.edit) : ""),
     pane: input.pane,
     screen: input.screen,
@@ -154,19 +155,8 @@ export async function deleteInstruction(root: string, id: string): Promise<void>
   const items = await readInstructions(root);
   const found = items.find((item) => item.id === id);
   if (!found) throw new Error(`指示が見つかりません: ${id}`);
-  if (found.status !== "draft") throw new Error("送信済みの指示は削除できません");
+  if (found.status !== "pending") throw new Error("AI が対応中のため削除できません");
   await writeInstructions(root, items.filter((item) => item.id !== id));
-}
-
-export async function sendDrafts(root: string): Promise<Instruction[]> {
-  const items = await readInstructions(root);
-  const sent = items.filter((item) => item.status === "draft").map((item) => ({
-    ...item,
-    status: "pending" as const,
-    updatedAt: new Date().toISOString()
-  }));
-  await writeInstructions(root, items.map((item) => sent.find((changed) => changed.id === item.id) || item));
-  return sent;
 }
 
 export async function setInstructionStatus(root: string, id: string, status: InstructionStatus): Promise<Instruction> {

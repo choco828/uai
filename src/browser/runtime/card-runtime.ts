@@ -4,6 +4,7 @@ import { applyAnimationRate, resumeAnimations, animationMax } from "./animation-
 import { handleDebugMessage } from "./debug-bridge.js";
 import { enterBucketMode, exitBucketMode, setBucketConfig, applyEdit as applyBucketEdit } from "./bucket.js";
 import { enterMoveMode, exitMoveMode, applyEdit as applyMoveEdit } from "./move.js";
+import { enterSelectMode, exitSelectMode, isSelecting, selectRect, highlight, clearHighlight } from "./selection.js";
 import type { Edit } from "../../shared/edits.js";
 
 const script = Array.from(document.scripts).find((item) => item.dataset.uaiCard);
@@ -33,9 +34,14 @@ if (card) {
     if (!isUaiMessage(message.data)) return;
     const data = message.data;
     if (data.type === "debugInvoke") handleDebugMessage(data);
+    if (data.type === "selectRect") selectRect("after", data.rect, card);
+    if (data.type === "highlight") highlight(data.ids);
+    if (data.type === "clearHighlight") clearHighlight();
     if (data.type === "setMode") {
+      exitSelectMode();
       exitBucketMode();
       exitMoveMode();
+      if (data.mode === "select") enterSelectMode("after", () => card);
       if (data.mode === "bucket") enterBucketMode("after");
       if (data.mode === "move") enterMoveMode("after");
     }
@@ -47,7 +53,7 @@ if (card) {
       }
     }
     if (data.type === "setRate") { rate = data.rate; applyAnimationRate(rate, paused); }
-    if (data.type === "pause") { paused = true; applyAnimationRate(rate, paused); }
+    if (data.type === "pause") { paused = true; applyAnimationRate(rate, paused); reportAnimations(); }
     if (data.type === "play") { paused = false; resumeAnimations(); }
     if (data.type === "step" && paused) {
       for (const animation of document.getAnimations()) {
@@ -55,13 +61,40 @@ if (card) {
       }
     }
     if (data.type === "seek" && paused) {
-      for (const animation of startGroup.length ? startGroup : document.getAnimations()) {
+      const group = startGroup.length ? startGroup : document.getAnimations();
+      for (const animation of group) {
         animation.currentTime = data.ms;
       }
+      reportAnimations(group);
     }
   });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && isSelecting()) return;
+    const target = event.target;
+    const typing = target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement
+      || (target instanceof HTMLElement && target.isContentEditable);
+    const undoKey = (event.ctrlKey || event.metaKey) && ["z", "y"].includes(event.key.toLowerCase());
+    if (undoKey && typing) return;
+    if (!undoKey && event.key !== "Escape") return;
+    // Esc はページ側の処理(ダイアログを閉じるなど)も生かすため、止めずに中継だけする
+    if (undoKey) { event.preventDefault(); event.stopPropagation(); }
+    send({ source: "uai", type: "key", pane: "after", card, key: event.key, ctrlKey: event.ctrlKey, metaKey: event.metaKey, shiftKey: event.shiftKey });
+  }, true);
+  let lastStart = 0;
   for (const type of ["animationstart", "transitionrun"]) {
-    document.addEventListener(type, () => applyAnimationRate(rate, paused), true);
+    document.addEventListener(type, () => {
+      const now = performance.now();
+      const active = document.getAnimations();
+      if (now - lastStart > 300) startGroup = active;
+      else startGroup = [...startGroup, ...active.filter((item) => !startGroup.includes(item))];
+      lastStart = now;
+      applyAnimationRate(rate, paused);
+      if (paused) reportAnimations();
+    }, true);
   }
-  void animationMax;
+}
+
+function reportAnimations(group = startGroup.length ? startGroup : document.getAnimations()): void {
+  if (!card) return;
+  send({ source: "uai", type: "animations", pane: "after", card, maxMs: animationMax(group) });
 }

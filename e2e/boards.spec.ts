@@ -61,7 +61,7 @@ test("お題を作りカードで案を試して書き込んで削除できる",
   await expect(page.locator('.canvas-card[data-object="card:hpbar:B"]')).toHaveCount(0);
 });
 
-test("カードに入ってバケツで塗るとカードの未送信になる", async ({ page }) => {
+test("カードに入ってバケツで塗るとカードの未対応になる", async ({ page }) => {
   await enterWindow(page, "after");
   await page.frameLocator("#after-frame").locator('[data-uai-id="hud.hpbar"]').click({ button: "right" });
   await page.getByRole("menuitem", { name: "この部品でお題を作る" }).click();
@@ -80,8 +80,36 @@ test("カードに入ってバケツで塗るとカードの未送信になる",
     const result = await page.evaluate(async () => {
       const response = await fetch("/api/instructions");
       const instructions = await response.json() as Array<{ status: string; screen: string }>;
-      return instructions.filter((item) => item.status === "draft" && item.screen === "card:hpbar:original").length;
+      return instructions.filter((item) => item.status === "pending" && item.screen === "card:hpbar:original").length;
     });
     return result;
   }).toBeGreaterThan(0);
+});
+
+test("カードの中でRの範囲指定をすると画面IDがカードになる", async ({ page }) => {
+  await enterWindow(page, "after");
+  await page.frameLocator("#after-frame").locator('[data-uai-id="hud.hpbar"]').click({ button: "right" });
+  await page.getByRole("menuitem", { name: "この部品でお題を作る" }).click();
+  await page.getByPlaceholder("hpbar").fill("hpbar");
+  await page.getByRole("button", { name: "作成" }).click();
+
+  const card = page.locator('.canvas-card[data-object="card:hpbar:original"]');
+  await card.dblclick();
+  await page.locator("#select-mode").click();
+  const target = card.frameLocator("iframe").locator('[data-uai-id="hud.hpbar"]');
+  const box = await target.boundingBox();
+  if (!box) throw new Error("カード内の要素を取得できませんでした");
+  await page.mouse.move(box.x + 2, box.y + 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width - 2, box.y + box.height - 2);
+  await page.mouse.up();
+  await page.locator("#instruction-comment").fill("高さを調整する");
+  await page.locator("#instruction-add").click();
+  await expect.poll(async () => {
+    const result = await page.evaluate(async () => {
+      const response = await fetch("/api/instructions");
+      return await response.json() as Array<{ pane: string; screen: string }>;
+    });
+    return result[0];
+  }).toMatchObject({ pane: "after", screen: "card:hpbar:original" });
 });

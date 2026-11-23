@@ -22,7 +22,8 @@ export type UaiMessage =
   | { source: "uai"; type: "debugInvoke"; pane: PaneName; panel: string; label: string; value?: DebugValue }
   | { source: "uai"; type: "event"; pane: PaneName; event: SyncEvent }
   | { source: "uai"; type: "navigated"; pane: PaneName; path: string }
-  | { source: "uai"; type: "animations"; pane: PaneName; maxMs: number }
+  | { source: "uai"; type: "animations"; pane: PaneName; maxMs: number; card?: string }
+  | { source: "uai"; type: "key"; pane: PaneName; key: string; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; card?: string }
   | { source: "uai"; type: "replay"; pane: PaneName; event: SyncEvent }
   | { source: "uai"; type: "navigate"; pane: PaneName; path: string }
   | { source: "uai"; type: "setRate"; pane: PaneName; rate: number }

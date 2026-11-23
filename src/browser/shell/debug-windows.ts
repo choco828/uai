@@ -2,7 +2,11 @@ import type { UaiMessage, PaneName } from "../../shared/protocol.js";
 import type { DebugValues, MergedControl, MergedPanel } from "../../shared/debug.js";
 import { mergePanels, reconcileValues, setLinked, setValue, parseDebugValues } from "../../shared/debug.js";
 
-type WindowState = { x: number; y: number; minimized: boolean };
+type WindowState = { x: number; y: number; minimized: boolean; width?: number; height?: number };
+
+/** 右下のつまみで縮められる最小の大きさ(タイトルバーが見える程度) */
+const MIN_WIDTH = 140;
+const MIN_HEIGHT = 38;
 
 /** ウィンドウ幅 260px + 間隔 */
 const WINDOW_SLOT = 272;
@@ -162,8 +166,26 @@ export class DebugWindows {
     minimize.addEventListener("click", () => this.minimize(name, true));
     title.addEventListener("pointerdown", (event) => this.startDrag(event, name, windowElement));
     windowElement.addEventListener("pointerdown", () => { windowElement.style.zIndex = String(++this.topZ); });
+    this.watchSize(name, windowElement);
     if (state.minimized) this.minimize(name, true);
     return windowElement;
+  }
+
+  /** 右下のつまみ(CSS の resize)で変えた大きさを覚えておく */
+  private watchSize(name: string, element: HTMLElement): void {
+    let timer: number | null = null;
+    new ResizeObserver(() => {
+      // つまみで変えると style に幅と高さが入る。入っていなければ初期の大きさのまま
+      if (!element.style.width || element.classList.contains("minimized")) return;
+      const state = this.states.get(name);
+      if (!state) return;
+      const width = Math.max(MIN_WIDTH, element.offsetWidth);
+      const height = Math.max(MIN_HEIGHT, element.offsetHeight);
+      if (state.width === width && state.height === height) return;
+      this.states.set(name, { ...state, width, height });
+      if (timer !== null) window.clearTimeout(timer);
+      timer = window.setTimeout(() => { timer = null; this.saveWindowState(); }, 300);
+    }).observe(element);
   }
 
   private initialPosition(): WindowState {
@@ -327,6 +349,7 @@ export class DebugWindows {
 
   private startDrag(event: PointerEvent, name: string, windowElement: HTMLElement): void {
     if ((event.target as HTMLElement).closest("button")) return;
+    event.preventDefault();
     const title = event.currentTarget as HTMLElement;
     title.setPointerCapture(event.pointerId);
     const state = this.states.get(name) || { x: 0, y: 0, minimized: false };
@@ -354,6 +377,10 @@ export class DebugWindows {
   private applyPosition(element: HTMLElement, state: WindowState): void {
     element.style.left = `${state.x}px`;
     element.style.top = `${state.y}px`;
+    if (state.width && state.height) {
+      element.style.width = `${state.width}px`;
+      element.style.height = `${state.height}px`;
+    }
   }
 
   private readWindowState(): void {

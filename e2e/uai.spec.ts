@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import { readFile, writeFile, rm, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { resetBefore } from "./reset-before.js";
-import { adoptWindow, copyAfterToBefore, enterWindow, exitWindow } from "./helpers.js";
+import { adoptWindow, copyAfterToBefore, exitWindow, useInteract } from "./helpers.js";
 
 function root(): string {
   return process.env.UAI_E2E_ROOT as string;
@@ -34,7 +34,7 @@ test("同期・遷移・対応なし・倍率・一時停止", async ({ page }) 
   expect(await page.evaluate(() => fetch("/shared/protocol.js").then((response) => response.status))).toBe(200);
   const after = page.frameLocator("#after-frame");
   const before = page.frameLocator("#before-frame");
-  await enterWindow(page, "after");
+  await useInteract(page);
   await after.locator('[data-uai-id="home.panel-button"]').click();
   await expect(after.locator('[data-uai-id="home.panel"]')).toHaveClass(/open/);
   await expect(before.locator('[data-uai-id="home.panel"]')).toHaveClass(/open/);
@@ -50,14 +50,14 @@ test("同期・遷移・対応なし・倍率・一時停止", async ({ page }) 
   await expect(page.frameLocator("#after-frame").locator('[data-uai-id="only-after"]')).toBeVisible();
   // 再読み込み直後はランタイム(module)がまだ動いておらず、クリックが記録されないので、読み込み完了を待つ
   await expect.poll(() => page.frameLocator("#after-frame").locator("body").evaluate(() => document.readyState)).toBe("complete");
-  await enterWindow(page, "after");
+  await useInteract(page);
   await page.frameLocator("#after-frame").locator('[data-uai-id="only-after"]').click();
   await expect(page.frameLocator("#before-frame").getByText("対応なし").first()).toBeVisible({ timeout: 3000 });
 
   await resetMock();
   await page.reload();
   await expect(page.frameLocator("#after-frame").locator('[data-uai-id="home.panel-button"]')).toBeVisible();
-  await enterWindow(page, "after");
+  await useInteract(page);
   await page.locator("#rate").fill("368");
   await expect(page.locator("#rate-output")).toContainText("×");
   await page.frameLocator("#after-frame").locator('[data-uai-id="home.panel-button"]').click();
@@ -75,7 +75,7 @@ test("同期・遷移・対応なし・倍率・一時停止", async ({ page }) 
 test("遷移して戻っても倍率が保たれる", async ({ page }) => {
   await page.goto(process.env.UAI_E2E_URL as string);
   const after = page.frameLocator("#after-frame");
-  await enterWindow(page, "after");
+  await useInteract(page);
   await page.locator("#rate").fill("368");
   await after.locator('[data-uai-id="home.settings-link"]').click();
   await expect(after.getByText("設定画面")).toBeVisible();
@@ -89,7 +89,7 @@ test("一時停止中のコマ送りで currentTime が進む", async ({ page })
   await page.goto(process.env.UAI_E2E_URL as string);
   const after = page.frameLocator("#after-frame");
   await expect(after.locator('[data-uai-id="home.panel-button"]')).toBeVisible();
-  await enterWindow(page, "after");
+  await useInteract(page);
   await page.locator("#pause").click();
   await after.locator('[data-uai-id="home.panel-button"]').click();
   await expect.poll(async () => after.locator("body").evaluate(() => document.getAnimations().length)).toBeGreaterThan(0);

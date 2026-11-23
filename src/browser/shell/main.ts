@@ -27,6 +27,7 @@ const relay = new SyncRelay();
 let relayEnabled = true;
 let currentState: StateApi | null = null;
 let shellState: { rate: number; paused: boolean } = { rate: 1, paused: false };
+const animationMaxes = new Map<string, number>();
 
 function showToast(message: string): void {
   const toast = document.querySelector("#toast") as HTMLElement;
@@ -94,19 +95,50 @@ const toolbar = new Toolbar(
 );
 
 const editRelay = new EditRelay(sendTo, showToast, (pane) => canvas.getDevice(pane));
-const instructionsPanel: InstructionsPanel = new InstructionsPanel(showToast, () => canvas.reload("after"), (pane) => canvas.getDevice(pane));
+const instructionsPanel: InstructionsPanel = new InstructionsPanel(showToast, (item) => {
+  if (item.screen.startsWith("card:")) canvas.reloadCard(item.screen);
+  else canvas.reload("after");
+}, (pane) => canvas.getDevice(pane));
 const toolMode: ToolModeController = new ToolModeController(instructionsPanel, sendTo, (pane) => {
   canvas.tools.set("pointer");
   canvas.enterIfNone(pane);
-}, () => canvas.getEnteredCardId());
+}, () => canvas.getEnteredCardId(), () => canvas.tools.current);
+canvas.tools.subscribe(() => toolMode.canvasToolChanged());
 canvas.onWindowExit(() => toolMode.reset());
 canvas.onCanvasToolSelected(() => toolMode.reset());
+canvas.setEditHistoryHandlers({
+  undo: async (entry) => {
+    try {
+      const response = await fetch(`/api/instructions/${encodeURIComponent(entry.id)}`, { method: "DELETE" });
+      if (response.status === 409) { showToast("AI が対応中のため戻せません"); return "blocked"; }
+      if (response.status === 404) return "missing";
+      if (!response.ok) { showToast("指示を戻せませんでした"); return "failed"; }
+      canvas.reloadEditTarget(entry.target);
+      return "done";
+    } catch {
+      showToast("指示を戻せませんでした");
+      return "failed";
+    }
+  },
+  redo: async (entry) => {
+    try {
+      const response = await fetch("/api/instructions", {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(entry.body)
+      });
+      if (!response.ok) { showToast("指示をやり直せませんでした"); return null; }
+      const instruction = await response.json() as { id: string };
+      canvas.reloadEditTarget(entry.target);
+      return instruction.id;
+    } catch {
+      showToast("指示をやり直せませんでした");
+      return null;
+    }
+  }
+});
 const recorder = new Recorder(showToast, (pane) => canvas.getDevice(pane));
 const portBadge = new PortBadge(showToast);
 const debugWindows = new DebugWindows(sendTo, showToast);
 const reportPanel = new ReportPanel(showToast, () => instructionsPanel.toggle(false), (pane, message) => sendTo(pane, message));
-
-document.querySelector("#fix")?.addEventListener("click", () => { void instructionsPanel.sendDrafts(true); });
 
 window.addEventListener("message", (message: MessageEvent) => {
   if (!isUaiMessage(message.data)) return;
@@ -143,20 +175,35 @@ window.addEventListener("message", (message: MessageEvent) => {
     toolMode.restore(data.pane);
     void editRelay.applyOnReady(data.pane, data.path);
   }
-  if (data.type === "selection") toolMode.handleSelection(data.pane, data.path, data.rect, data.elements);
+  if (data.type === "selection") {
+    const card = cardIdOfWindow(message.source);
+    toolMode.handleSelection(card ? "after" : data.pane, card || data.path, data.rect, data.elements);
+  }
   if (data.type === "selectCancel") toolMode.handleCancel(data.pane);
+  if (data.type === "key") {
+    document.dispatchEvent(new KeyboardEvent("keydown", {
+      key: data.key, ctrlKey: data.ctrlKey, metaKey: data.metaKey, shiftKey: data.shiftKey, bubbles: true, cancelable: true
+    }));
+  }
   if (data.type === "edit") {
     const card = cardIdOfWindow(message.source);
     if (card) {
-      void editRelay.postEdit("after", card, data.edit, data.elements, card);
+      void editRelay.postEdit("after", card, data.edit, data.elements, card).then((result) => {
+        if (result) canvas.recordEdit({ kind: "edit", id: result.instruction.id, body: result.body, target: { kind: "card", card } });
+      });
       instructionsPanel.reveal();
       return;
     }
     const frame = document.querySelector(`#${data.pane}-frame`) as HTMLIFrameElement;
-    void editRelay.postEdit(data.pane, frame.dataset.currentPath || "index.html", data.edit, data.elements);
+    void editRelay.postEdit(data.pane, frame.dataset.currentPath || "index.html", data.edit, data.elements).then((result) => {
+      if (result) canvas.recordEdit({ kind: "edit", id: result.instruction.id, body: result.body, target: { kind: "pane", pane: data.pane } });
+    });
     instructionsPanel.reveal();
   }
-  if (data.type === "animations") toolbar.setAnimationMax(data.maxMs);
+  if (data.type === "animations") {
+    animationMaxes.set(data.card ? `card:${data.card}` : data.pane, data.maxMs);
+    toolbar.setAnimationMax(Math.max(0, ...animationMaxes.values()));
+  }
   if (data.type === "notFound") sendTo(data.pane, { source: "uai", type: "notFound", pane: data.pane });
 });
 

@@ -33,3 +33,9 @@ export async function copyAfterToBefore(page: Page): Promise<void> {
   await windowMenu(page, "before", "変更後の内容をここにコピー");
   await expect(page.locator("#toast")).toContainText("変更後を変更前にコピーしました");
 }
+
+/** 操作ツール(I)にする。選択ツール(V)では画面のボタンを押せないので、押すテストはこれを使う */
+export async function useInteract(page: Page): Promise<void> {
+  if (await page.locator("#interact-mode").getAttribute("aria-pressed") !== "true") await page.locator("#interact-mode").click();
+  await expect(page.locator("#interact-mode")).toHaveAttribute("aria-pressed", "true");
+}

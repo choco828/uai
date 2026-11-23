@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { resetBefore } from "./reset-before.js";
-import { enterWindow } from "./helpers.js";
+import { useInteract } from "./helpers.js";
 
 function root(): string { return process.env.UAI_E2E_ROOT as string; }
 
@@ -43,7 +43,7 @@ test("API でシナリオを保存して評価レポートを表示する", asyn
 
 test("記録を止めてクリックと capture をシナリオ保存する", async ({ page }) => {
   await page.goto(process.env.UAI_E2E_URL as string);
-  await enterWindow(page, "after");
+  await useInteract(page);
   await page.locator("#record").click();
   await expect(page.locator("#record")).toHaveAttribute("aria-label", "記録を止める");
   await page.frameLocator("#after-frame").locator('[data-uai-id="home.panel-button"]').click();

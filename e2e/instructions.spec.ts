@@ -67,7 +67,7 @@ test.beforeEach(async () => {
 test("1. 範囲指定で指示を追加しYAMLを開く", async ({ page }) => {
   await page.goto(process.env.UAI_E2E_URL as string);
   await addHeaderDraft(page, "余白を詰める");
-  await expect(page.locator("[data-instruction-id]").getByText("未送信")).toBeVisible();
+  await expect(page.locator("[data-instruction-id]").getByText("未対応")).toBeVisible();
   await page.locator("[data-instruction-id] [data-action=\"yaml\"]").click();
   await expect(page.locator(".instruction-yaml")).toContainText("home.header");
   await expect(page.locator(".instruction-yaml")).toContainText("余白を詰める");
@@ -98,16 +98,17 @@ test("3. Escで範囲指定モードを解除する", async ({ page }) => {
   await expect(page.locator("#select-mode")).toHaveAttribute("aria-pressed", "false");
 });
 
-test("4. 修正を依頼でpending化しクリップボードへコピーする", async ({ page, context }) => {
+test("4. 追加した時点でpendingになり、一覧をコピーできる", async ({ page, context }) => {
   await page.goto(process.env.UAI_E2E_URL as string);
   const origin = new URL(process.env.UAI_E2E_URL as string).origin;
   await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin });
   await addHeaderDraft(page);
-  await page.locator("#fix").click();
-  await expect(page.locator("#toast")).toContainText("AI に『UAI の指示を反映して』と伝えてください");
+  await expect(page.locator("#fix")).toHaveCount(0);
+  await expect(page.locator("#send-drafts")).toHaveCount(0);
   const file = await import("node:fs/promises").then(({ readFile }) => readFile(join(root(), ".uai", "instructions.json"), "utf8"));
   const instructions = JSON.parse(file) as Array<{ status: string }>;
   expect(instructions[0].status).toBe("pending");
+  await page.locator("#copy-all").click();
   const clipboard = await page.evaluate(() => navigator.clipboard.readText());
   expect(clipboard).toContain("home.header");
 });
@@ -115,7 +116,6 @@ test("4. 修正を依頼でpending化しクリップボードへコピーする"
 test("5. PATCHで対応済みにして一覧が自動更新される", async ({ page }) => {
   await page.goto(process.env.UAI_E2E_URL as string);
   await addHeaderDraft(page);
-  await page.locator("#send-drafts").click();
   await expect(page.locator("[data-instruction-id] .status-badge")).toContainText("未対応");
   const id = await page.locator("[data-instruction-id]").getAttribute("data-instruction-id");
   if (!id) throw new Error("指示IDを取得できませんでした");

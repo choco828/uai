@@ -62,11 +62,11 @@ test.beforeEach(async () => {
   await new Promise((resolve) => setTimeout(resolve, 800));
 });
 
-test("1. バケツで要素を塗ると未送信とYAMLに編集が出る", async ({ page }) => {
+test("1. バケツで要素を塗ると未対応とYAMLに編集が出る", async ({ page }) => {
   await page.goto(process.env.UAI_E2E_URL as string);
   await clickColor(page, "home.panel-button");
   await expect(page.frameLocator("#after-frame").locator('[data-uai-id="home.panel-button"]')).toHaveCSS("background-color", "rgb(255, 0, 0)");
-  await expect(page.locator("[data-instruction-id]").getByText("未送信")).toBeVisible();
+  await expect(page.locator("[data-instruction-id]").getByText("未対応")).toBeVisible();
   await page.locator('[data-action="yaml"]').click();
   await expect(page.locator(".instruction-yaml")).toContainText("kind");
   await expect(page.locator(".instruction-yaml")).toContainText("scope");
@@ -105,9 +105,9 @@ test("4. スポイトは一覧を増やさず色を取り込む", async ({ page 
   await expect(page.locator("[data-instruction-id]")).toHaveCount(0);
 });
 
-test("5. 移動モードで並べ替えできる", async ({ page }) => {
+test("5. V のまま窓に入ると並べ替えできる", async ({ page }) => {
   await page.goto(process.env.UAI_E2E_URL as string);
-  await page.locator("#move-mode").click();
+  await enterWindow(page, "after");
   await drag(page, "after", "home.panel-button", "home.settings-link", 0.25);
   await expect.poll(async () => page.frameLocator("#after-frame").locator("main").evaluate((main) =>
     Array.from(main.children).map((item) => item.getAttribute("data-uai-id"))
@@ -117,9 +117,24 @@ test("5. 移動モードで並べ替えできる", async ({ page }) => {
   await expect(page.locator(".instruction-yaml")).toContainText("reorder");
 });
 
+test("移動指示を Ctrl+Z で戻し Ctrl+Y でやり直す", async ({ page }) => {
+  await page.goto(process.env.UAI_E2E_URL as string);
+  await drag(page, "after", "home.panel-button", "home.settings-link", 0.25);
+  const children = page.frameLocator("#after-frame").locator("main");
+  const order = () => children.evaluate((main) => Array.from(main.children).map((item) => item.getAttribute("data-uai-id")));
+  await expect.poll(order).toEqual(["home.header", "home.panel-button", "home.settings-link", "home.box", "home.panel"]);
+  await expect(page.locator("[data-instruction-id]")).toHaveCount(1);
+  await page.frameLocator("#after-frame").locator("body").evaluate((body) => { body.setAttribute("tabindex", "-1"); (body as HTMLElement).focus(); });
+  await page.keyboard.press("Control+z");
+  await expect.poll(order).toEqual(["home.header", "home.settings-link", "home.panel-button", "home.box", "home.panel"]);
+  await expect(page.locator("[data-instruction-id]")).toHaveCount(0);
+  await page.keyboard.press("Control+y");
+  await expect.poll(order).toEqual(["home.header", "home.panel-button", "home.settings-link", "home.box", "home.panel"]);
+});
+
 test("6. Altでずらすと4pxグリッドとoffsetになる", async ({ page }) => {
   await page.goto(process.env.UAI_E2E_URL as string);
-  await page.locator("#move-mode").click();
+  await enterWindow(page, "after");
   const start = await framePoint(page, "after", "home.panel-button");
   await page.keyboard.down("Alt");
   await page.mouse.move(start.x, start.y);
@@ -155,7 +170,7 @@ test("8. beforeペインではバケツクリックが一覧を増やさない",
   await expect(page.locator("[data-instruction-id]")).toHaveCount(0);
 });
 
-test("9. バケツと移動モード中は同期イベントが送られない", async ({ page }) => {
+test("9. バケツとVで要素を動かす間は同期イベントが送られない", async ({ page }) => {
   await page.goto(process.env.UAI_E2E_URL as string);
   await page.locator("#bucket-mode").click();
   const bucketPoint = await framePoint(page, "after", "home.panel-button");
@@ -163,14 +178,13 @@ test("9. バケツと移動モード中は同期イベントが送られない",
   await expect(page.frameLocator("#before-frame").locator('[data-uai-id="home.panel"]')).not.toHaveClass(/open/);
 
   await page.keyboard.press("Escape");
-  await page.locator("#move-mode").click();
   await drag(page, "after", "home.panel-button", "home.settings-link", 0.25);
   await expect(page.frameLocator("#before-frame").locator('[data-uai-id="home.panel"]')).not.toHaveClass(/open/);
 });
 
-test("10. 移動モード中にボタンをクリックしてもpanelが開かない", async ({ page }) => {
+test("10. V でボタンをクリックしてもpanelが開かない", async ({ page }) => {
   await page.goto(process.env.UAI_E2E_URL as string);
-  await page.locator("#move-mode").click();
+  await enterWindow(page, "after");
   const point = await framePoint(page, "after", "home.panel-button");
   await page.mouse.click(point.x, point.y);
   await expect(page.frameLocator("#after-frame").locator('[data-uai-id="home.panel"]')).not.toHaveClass(/open/);
@@ -179,7 +193,6 @@ test("10. 移動モード中にボタンをクリックしてもpanelが開か�
 
 test("11. 兄弟の上に落とすと並べ替えでreparentにならない", async ({ page }) => {
   await page.goto(process.env.UAI_E2E_URL as string);
-  await page.locator("#move-mode").click();
   await drag(page, "after", "home.panel-button", "home.settings-link", 0.25);
   await expect(page.locator("[data-instruction-id]")).toHaveCount(1);
   await page.locator('[data-action="yaml"]').click();
@@ -189,7 +202,7 @@ test("11. 兄弟の上に落とすと並べ替えでreparentにならない", as
 
 test("12. ビューポートの端に落とすとDOMと一覧が元のまま", async ({ page }) => {
   await page.goto(process.env.UAI_E2E_URL as string);
-  await page.locator("#move-mode").click();
+  await enterWindow(page, "after");
   const start = await framePoint(page, "after", "home.panel-button");
   const frame = await page.locator("#after-frame").boundingBox();
   if (!frame) throw new Error("afterペインを取得できませんでした");
@@ -207,7 +220,6 @@ test("12. ビューポートの端に落とすとDOMと一覧が元のまま", a
 
 test("13. divへ落とすとボタンが付け替えされる", async ({ page }) => {
   await page.goto(process.env.UAI_E2E_URL as string);
-  await page.locator("#move-mode").click();
   await page.frameLocator("#after-frame").locator('[data-uai-id="home.panel"]').evaluate((element) => {
     (element as HTMLElement).style.display = "none";
   });

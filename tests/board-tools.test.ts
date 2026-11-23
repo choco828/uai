@@ -8,7 +8,7 @@ import { mcpBoardShow } from "../src/mcp/board-tools.js";
 import { initProject } from "../src/commands/init.js";
 
 describe("mcpBoardShow", () => {
-  it("カードの未送信指示を原案に入れる", async () => {
+  it("カードの未対応指示を原案に入れる", async () => {
     const root = await mkdtemp(join(tmpdir(), "uai-board-"));
     try {
       await initProject({ target: "web", agent: "generic", cwd: root });
@@ -22,7 +22,7 @@ describe("mcpBoardShow", () => {
       });
       const result = await mcpBoardShow(root, "hpbar") as { original: { instructions: Array<{ status: string }> } };
       expect(result.original.instructions).toHaveLength(1);
-      expect(result.original.instructions[0].status).toBe("draft");
+      expect(result.original.instructions[0].status).toBe("pending");
     } finally {
       await rm(root, { recursive: true, force: true });
     }

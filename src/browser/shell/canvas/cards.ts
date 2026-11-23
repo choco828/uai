@@ -52,7 +52,7 @@ export class BoardCards {
       const instructions = await instructionsResponse.json() as Array<{ status: string; screen: string }>;
       this.cardInstructionCounts.clear();
       for (const instruction of instructions) {
-        if (!instruction.screen.startsWith("card:") || !["draft", "pending"].includes(instruction.status)) continue;
+        if (!instruction.screen.startsWith("card:") || instruction.status !== "pending") continue;
         this.cardInstructionCounts.set(instruction.screen, (this.cardInstructionCounts.get(instruction.screen) || 0) + 1);
       }
       this.syncObjects();
@@ -71,6 +71,15 @@ export class BoardCards {
   handleCardReady(card: string): void {
     const frame = document.querySelector<HTMLIFrameElement>(`.canvas-card[data-object="${CSS.escape(card)}"] iframe`);
     if (frame) frame.dataset.ready = "true";
+  }
+
+  reloadCard(card: string): void {
+    const frame = document.querySelector<HTMLIFrameElement>(`.canvas-card[data-object="${CSS.escape(card)}"] iframe`);
+    if (!frame) return;
+    const url = new URL(frame.src, location.origin);
+    url.searchParams.set("uai", String(Date.now()));
+    delete frame.dataset.ready;
+    frame.src = `${url.pathname}${url.search}`;
   }
 
   handleCardSize(card: string, width: number, height: number): void {

@@ -4,7 +4,7 @@ import { ensureBefore, copyAfterToBefore } from "../core/sides.js";
 import { DEVICES } from "../core/devices.js";
 import { isGitRepo } from "../core/git.js";
 import { adopt, reject } from "../core/adopt.js";
-import { readInstructions, createInstruction, updateInstruction, deleteInstruction, sendDrafts, InstructionStatus } from "../core/instructions.js";
+import { readInstructions, createInstruction, updateInstruction, deleteInstruction, InstructionStatus } from "../core/instructions.js";
 import { z } from "zod";
 import { EditSchema } from "../core/instructions.js";
 import { handleEvaluationApi } from "./api-eval.js";
@@ -159,13 +159,6 @@ export async function handleApi(request: IncomingMessage, response: ServerRespon
       return jsonError(response, cause);
     }
   }
-  if (url.pathname === "/api/instructions/send" && request.method === "POST") {
-    try {
-      const sent = await sendDrafts(root);
-      broadcast({ type: "instructions" });
-      return json(response, 200, { sent });
-    } catch (cause) { return jsonError(response, cause); }
-  }
   const instructionMatch = url.pathname.match(/^\/api\/instructions\/([^/]+)$/);
   if (instructionMatch) {
     const id = decodeURIComponent(instructionMatch[1]);
@@ -189,7 +182,8 @@ export async function handleApi(request: IncomingMessage, response: ServerRespon
         broadcast({ type: "instructions" });
         return json(response, 200, { ok: true });
       } catch (cause) {
-        if (cause instanceof Error && cause.message === "送信済みの指示は削除できません") return json(response, 400, { ok: false, error: cause.message });
+        if (cause instanceof Error && cause.message === "AI が対応中のため削除できません") return json(response, 409, { ok: false, error: cause.message });
+        if (cause instanceof Error && cause.message.startsWith("指示が見つかりません:")) return json(response, 404, { ok: false, error: cause.message });
         return jsonError(response, cause);
       }
     }

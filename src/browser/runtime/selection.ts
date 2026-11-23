@@ -12,7 +12,7 @@ export function isSelecting(): boolean {
   return selecting;
 }
 
-export function enterSelectMode(pane: PaneName): void {
+export function enterSelectMode(pane: PaneName, getPath: () => string = () => getPanePath(pane)): void {
   if (overlay) return;
   selecting = true;
   overlay = document.createElement("div");
@@ -40,18 +40,18 @@ export function enterSelectMode(pane: PaneName): void {
     const rect = normalizeRect(start[0], start[1], event.clientX, event.clientY);
     rectangle?.remove();
     rectangle = null;
-    completeSelection(pane, rect, [event.clientX, event.clientY], overlay!);
+    completeSelection(pane, rect, [event.clientX, event.clientY], overlay!, getPath);
     start = null;
   });
   escapeHandler = escapeListener(pane);
   document.addEventListener("keydown", escapeHandler, true);
 }
 
-export function selectRect(pane: PaneName, rect: [number, number, number, number]): void {
-  completeSelection(pane, rect, [rect[0], rect[1]]);
+export function selectRect(pane: PaneName, rect: [number, number, number, number], path?: string): void {
+  completeSelection(pane, rect, [rect[0], rect[1]], undefined, () => path ?? getPanePath(pane));
 }
 
-function completeSelection(pane: PaneName, rect: [number, number, number, number], point: [number, number], layer?: HTMLElement): void {
+function completeSelection(pane: PaneName, rect: [number, number, number, number], point: [number, number], layer?: HTMLElement, getPath: () => string = () => getPanePath(pane)): void {
   let elements: ElementInfo[];
   if (isClick(rect)) {
     if (layer) layer.style.pointerEvents = "none";
@@ -60,7 +60,7 @@ function completeSelection(pane: PaneName, rect: [number, number, number, number
     elements = target ? [describeElement(target)] : [];
   } else elements = pickElements(collectCandidates(), rect);
   if (elements[0]?.id) highlight(elements.map((item) => item.id!).filter(Boolean));
-  window.parent.postMessage({ source: "uai", type: "selection", pane, path: getPanePath(pane), rect, elements }, location.origin);
+  window.parent.postMessage({ source: "uai", type: "selection", pane, path: getPath(), rect, elements }, location.origin);
 }
 
 function escapeListener(pane: PaneName): (event: KeyboardEvent) => void {

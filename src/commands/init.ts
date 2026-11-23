@@ -121,7 +121,7 @@ ${toolList}
 - 人が調整した値は \`uai_get_debug_values\`（CLIでは \`uai debug-values\`）で読み、実アプリへ移植する。
 
 ## 人から「UAI の指示を反映して」と言われたら
-1. \`uai_get_instructions\` で未対応の指示を取得する。
+1. \`uai_get_instructions\` で未対応(pending)の指示を取得する。
 2. 各指示を \`in_progress\` にする。
 3. \`elements[].id\` / \`target\` を手掛かりに \`.uai/prototype/\`(変更後)を編集する。
 4. 終わった指示を \`done\` にする。

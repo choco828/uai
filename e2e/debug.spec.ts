@@ -83,3 +83,20 @@ test("iframe再読み込み後に保存値が復元される", async ({ page }) 
   await expect(page.locator(".debug-window").filter({ hasText: "テスト" }).locator('input[type="range"]')).toHaveValue("90");
   await expect.poll(() => widths(page)).toEqual([90, 90]);
 });
+
+test("デバッグ窓は右下のつまみで小さくでき、開き直しても大きさを覚えている", async ({ page }) => {
+  const panel = page.locator(".debug-window").filter({ hasText: "テスト" });
+  const box = await panel.boundingBox();
+  if (!box) throw new Error("デバッグ窓が見えない");
+  await page.mouse.move(box.x + box.width - 3, box.y + box.height - 3);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 160, box.y + 80, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(async () => (await panel.boundingBox())?.width ?? 0).toBeLessThan(box.width - 50);
+  const small = await panel.boundingBox();
+  await page.waitForTimeout(500);
+  await page.reload();
+  const again = page.locator(".debug-window").filter({ hasText: "テスト" });
+  await expect(again).toBeVisible();
+  await expect.poll(async () => Math.round((await again.boundingBox())?.width ?? 0)).toBe(Math.round(small?.width ?? 0));
+});

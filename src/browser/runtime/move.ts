@@ -13,7 +13,9 @@ let label: HTMLElement | null = null;
 let guide: HTMLElement | null = null;
 let movePane: PaneName = "after";
 let listenersAdded = false;
-let beforeOverlay: HTMLElement | null = null;
+let beforeStart: { x: number; y: number } | null = null;
+let beforeNotified = false;
+let moved = false;
 let originalIndex = 0;
 let originalParent: Element | null = null;
 let originalParentId: string | null = null;
@@ -27,13 +29,6 @@ export function isMoveMode(): boolean { return active; }
 export function enterMoveMode(pane: PaneName): void {
   active = true;
   movePane = pane;
-  if (pane === "before" && !beforeOverlay) {
-    beforeOverlay = document.createElement("div");
-    beforeOverlay.dataset.uaiMoveOverlay = "true";
-    beforeOverlay.style.cssText = "position:fixed;inset:0;z-index:2147483646";
-    beforeOverlay.addEventListener("click", () => showBeforeToast());
-    document.body.append(beforeOverlay);
-  }
   if (listenersAdded) return;
   listenersAdded = true;
   document.addEventListener("pointerdown", pointerDownHandler, true);
@@ -42,14 +37,13 @@ export function enterMoveMode(pane: PaneName): void {
   document.addEventListener("click", captureMoveEvent, true);
   document.addEventListener("dblclick", captureMoveEvent, true);
   document.addEventListener("auxclick", captureMoveEvent, true);
-  document.addEventListener("contextmenu", captureMoveEvent, true);
 }
 
 export function exitMoveMode(): void {
   active = false;
   clearPreview();
-  beforeOverlay?.remove();
-  beforeOverlay = null;
+  beforeStart = null;
+  beforeNotified = false;
   if (listenersAdded) {
     document.removeEventListener("pointerdown", pointerDownHandler, true);
     document.removeEventListener("pointermove", pointerMove, true);
@@ -57,7 +51,6 @@ export function exitMoveMode(): void {
     document.removeEventListener("click", captureMoveEvent, true);
     document.removeEventListener("dblclick", captureMoveEvent, true);
     document.removeEventListener("auxclick", captureMoveEvent, true);
-    document.removeEventListener("contextmenu", captureMoveEvent, true);
     listenersAdded = false;
   }
 }
@@ -86,15 +79,22 @@ function insertAt(parent: Element, el: Element, index: number): void {
 }
 
 function captureMoveEvent(event: Event): void {
-  if (!active || movePane !== "after") return;
+  if (!active || event.type === "contextmenu") return;
   event.preventDefault();
   event.stopPropagation();
 }
 
 function pointerDownHandler(event: PointerEvent): void {
-  if (!active || movePane !== "after") return;
+  if (!active || event.button !== 0) return;
   const target = event.target instanceof Element ? event.target.closest("[data-uai-id]") : null;
   if (!target) return;
+  if (movePane === "before") {
+    beforeStart = { x: event.clientX, y: event.clientY };
+    beforeNotified = false;
+    event.preventDefault();
+    return;
+  }
+  moved = false;
   dragging = target;
   originalIndex = Array.from(target.parentElement?.children || []).indexOf(target);
   originalParent = target.parentElement;
@@ -114,7 +114,18 @@ function pointerDownHandler(event: PointerEvent): void {
 }
 
 function pointerMove(event: PointerEvent): void {
+  if (active && movePane === "before" && beforeStart) {
+    if (!beforeNotified && Math.hypot(event.clientX - beforeStart.x, event.clientY - beforeStart.y) >= 3) {
+      beforeNotified = true;
+      event.preventDefault();
+      event.stopPropagation();
+      showBeforeToast();
+    }
+    return;
+  }
   if (!active || !dragging || !clone) return;
+  if (!moved && Math.hypot(event.clientX - startX, event.clientY - startY) < 3) return;
+  moved = true;
   offsetActive = event.altKey;
   const dx = snapToGrid(event.clientX - startX);
   const dy = snapToGrid(event.clientY - startY);
@@ -271,7 +282,9 @@ function buildStructureEdit(id: string): Edit | null {
 }
 
 function pointerUpHandler(): void {
+  if (movePane === "before") { beforeStart = null; beforeNotified = false; return; }
   if (!active || !dragging) return;
+  if (!moved) return restoreOriginal();
   const id = dragging.getAttribute("data-uai-id");
   const edit: Edit | null = !id ? null
     : offsetActive ? { kind: "offset", id, dx: offsetDx, dy: offsetDy }
@@ -338,6 +351,7 @@ function clearPreview(): void {
   offsetDx = 0;
   offsetDy = 0;
   offsetActive = false;
+  moved = false;
   plan = null;
 }
 

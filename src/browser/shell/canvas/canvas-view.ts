@@ -1,7 +1,8 @@
 import type { DevicePreset } from "../../../core/devices.js";
 import type { PaneName, UaiMessage } from "../../../shared/protocol.js";
 import { defaultCanvas, findObject, fitAll, parseCanvas, resetZoom, setLocked, setVisible, setTrial, toScreen, type CanvasState } from "../../../shared/canvas-model.js";
-import { CanvasController, WINDOW_BORDER, WINDOW_TITLE_HEIGHT } from "./canvas-controller.js";
+import { CanvasController, WINDOW_BORDER, WINDOW_TITLE_HEIGHT, type EditHistoryEntry, type EditHistoryHandlers } from "./canvas-controller.js";
+import type { EditTarget } from "../../../shared/operation-history.js";
 import { applyLayerAction, CanvasInput } from "./canvas-input.js";
 import { renderLayerPanel, renderPropertyPanel } from "./panels.js";
 import { showContextMenu } from "./popup.js";
@@ -23,6 +24,7 @@ export class CanvasView {
   private onExit: () => void = () => undefined;
   private cards: BoardCards | null = null;
   private onCanvasTool: () => void = () => undefined;
+  private editHistoryHandlers: EditHistoryHandlers | null = null;
   /** キャンバスのツール(メモ・ペン・消しゴム)と、追加のオブジェクトの登録口 */
   readonly tools = new CanvasTools(() => { this.exitWindow(); this.onCanvasTool(); });
 
@@ -46,6 +48,7 @@ export class CanvasView {
     controller.devices = api.devices;
     controller.defaultDevice = api.defaultDevice;
     this.controller = controller;
+    if (this.editHistoryHandlers) controller.setEditHistoryHandlers(this.editHistoryHandlers);
     this.renderer = new WindowRenderer(controller, this.sendTo);
     this.cards = new BoardCards(controller, (pane, message) => this.sendTo(pane, message), this.toast);
     this.input = new CanvasInput(controller, {
@@ -130,6 +133,20 @@ export class CanvasView {
 
   undo(): void { this.controller?.undo(); }
   redo(): void { this.controller?.redo(); }
+
+  setEditHistoryHandlers(handlers: EditHistoryHandlers): void {
+    this.editHistoryHandlers = handlers;
+    this.controller?.setEditHistoryHandlers(handlers);
+  }
+
+  recordEdit(entry: EditHistoryEntry): void { this.controller?.recordEdit(entry); }
+
+  reloadEditTarget(target: EditTarget): void {
+    if (target.kind === "card") this.cards?.reloadCard(target.card);
+    else this.reload(target.pane);
+  }
+
+  reloadCard(card: string): void { this.cards?.reloadCard(card); }
 
   refreshBoards(): void { this.cards?.refreshSoon(); }
 

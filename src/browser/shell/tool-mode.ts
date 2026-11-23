@@ -1,8 +1,9 @@
 import type { PaneName, UaiMessage } from "../../shared/protocol.js";
 import type { InstructionsPanel } from "./instructions-panel.js";
 import { BucketPalette } from "./bucket-palette.js";
+import type { CanvasTool } from "./canvas/canvas-tools.js";
 
-export type ToolMode = "normal" | "select" | "bucket" | "move";
+export type ToolMode = "normal" | "select" | "bucket";
 
 export class ToolModeController {
   private mode: ToolMode = "normal";
@@ -10,7 +11,8 @@ export class ToolModeController {
 
   constructor(private readonly panel: InstructionsPanel, private readonly sendTo: (pane: PaneName, message: UaiMessage) => void,
     private readonly onToolEnter?: (pane: PaneName) => void,
-    private readonly getEnteredCardId?: () => string | null) {
+    private readonly getEnteredCardId?: () => string | null,
+    private readonly getCanvasTool: () => CanvasTool = () => "pointer") {
     this.palette = new BucketPalette(sendTo);
     document.querySelector("#object-mode")?.addEventListener("click", () => this.enter("normal"));
     document.addEventListener("keydown", (event) => {
@@ -19,7 +21,6 @@ export class ToolModeController {
     });
     this.bind("select", "r");
     this.bind("bucket", "b");
-    this.bind("move", "m");
     document.addEventListener("keydown", (event) => {
       if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLSelectElement) return;
       if (event.key === "Escape") this.enter("normal");
@@ -31,14 +32,19 @@ export class ToolModeController {
   /** 選択ツールに戻す(窓から出たときなど) */
   reset(): void { if (this.mode !== "normal") this.enter("normal"); }
 
+  canvasToolChanged(): void {
+    this.sendTo("before", { source: "uai", type: "setMode", pane: "before", mode: this.modeForCanvasTool() });
+    this.sendTo("after", { source: "uai", type: "setMode", pane: "after", mode: this.modeForCanvasTool() });
+    this.sendToCards({ source: "uai", type: "setMode", pane: "after", mode: this.modeForCanvasTool() });
+  }
+
   restore(pane: PaneName): void {
-    if (this.mode !== "normal") this.sendTo(pane, { source: "uai", type: "setMode", pane, mode: this.mode });
+    this.sendTo(pane, { source: "uai", type: "setMode", pane, mode: this.modeForCanvasTool() });
   }
 
   restoreCard(card: string): void {
-    if (this.mode === "normal") return;
     const frame = document.querySelector<HTMLIFrameElement>(`.canvas-card[data-object="${CSS.escape(card)}"] iframe`);
-    frame?.contentWindow?.postMessage({ source: "uai", type: "setMode", pane: "after", mode: this.mode }, location.origin);
+    frame?.contentWindow?.postMessage({ source: "uai", type: "setMode", pane: "after", mode: this.modeForCanvasTool() }, location.origin);
   }
 
   /** カードには覆いがあり、操作を受けるのは入っているカードだけなので、全カードに同じモードを送る(出たカードにモードが残らないように) */
@@ -65,16 +71,21 @@ export class ToolModeController {
   private enter(next: ToolMode): void {
     this.mode = next;
     document.querySelector("#object-mode")?.setAttribute("aria-pressed", String(next === "normal"));
-    for (const mode of ["select", "bucket", "move"] as const) {
+    for (const mode of ["select", "bucket"] as const) {
       document.querySelector(`#${mode}-mode`)?.setAttribute("aria-pressed", String(mode === next));
     }
     this.palette.show(next === "bucket");
     if (next === "bucket") this.sendPaletteConfig();
     if (next === "normal") this.panel.cancelDraft();
     if (next !== "normal") this.onToolEnter?.("after");
-    this.sendTo("before", { source: "uai", type: "setMode", pane: "before", mode: next });
-    this.sendTo("after", { source: "uai", type: "setMode", pane: "after", mode: next });
-    this.sendToCards({ source: "uai", type: "setMode", pane: "after", mode: next });
+    const effective = this.modeForCanvasTool();
+    this.sendTo("before", { source: "uai", type: "setMode", pane: "before", mode: effective });
+    this.sendTo("after", { source: "uai", type: "setMode", pane: "after", mode: effective });
+    this.sendToCards({ source: "uai", type: "setMode", pane: "after", mode: effective });
+  }
+
+  private modeForCanvasTool(): "normal" | "select" | "bucket" | "move" {
+    return this.mode === "normal" && this.getCanvasTool() === "pointer" ? "move" : this.mode;
   }
 
   private sendPaletteConfig(): void {

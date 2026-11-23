@@ -10,7 +10,7 @@ export class InstructionsPanel {
   /** 人が自分で閉じたら、バケツや移動のたびに勝手に開かない。 */
   private closedByUser = false;
 
-  constructor(private readonly toast: (message: string) => void, private readonly onDeleteDraft?: () => void,
+  constructor(private readonly toast: (message: string) => void, private readonly onDeleteDraft?: (item: Instruction) => void,
     private readonly getDevice?: (pane: "before" | "after") => string) {
     this.renderShell();
     document.querySelector("#toggle-instructions")?.addEventListener("click", () => this.toggleByUser(!this.open));
@@ -64,51 +64,23 @@ export class InstructionsPanel {
     }
   }
 
-  async sendDrafts(copy: boolean): Promise<void> {
-    const drafts = this.items.filter((item) => item.status === "draft");
-    if (!drafts.length && copy) {
-      this.toast("未送信の指示がありません");
-      return;
-    }
-    try {
-      const response = await fetch("/api/instructions/send", { method: "POST" });
-      if (!response.ok) throw new Error();
-      const sent = await response.json() as { sent: Instruction[] };
-      await this.refresh();
-      if (!copy) {
-        this.toast("未送信の指示を送信しました");
-        return;
-      }
-      try {
-        await navigator.clipboard.writeText(instructionsToYaml(sent.sent));
-        this.toast("AI に『UAI の指示を反映して』と伝えてください");
-      } catch {
-        this.toast("送信しましたが、コピーできませんでした");
-      }
-    } catch {
-      this.toast(copy ? "送信しましたが、コピーできませんでした" : "指示を送信できませんでした");
-    }
-  }
-
   private renderShell(): void {
     const panel = document.querySelector("#instructions-panel") as HTMLElement;
     panel.innerHTML = `
       <div class="panel-header"><h2>指示</h2><button id="instructions-close" type="button" title="閉じる">閉じる</button></div>
       <div class="instruction-actions">
-        <button id="send-drafts" type="button">未送信をすべて送る</button>
         <button id="copy-all" type="button">すべてコピー</button>
       </div>
       <div id="instruction-draft-host"></div>
       <div id="instruction-list" class="instruction-list"></div>`;
     document.querySelector("#instructions-close")?.addEventListener("click", () => this.toggleByUser(false));
-    document.querySelector("#send-drafts")?.addEventListener("click", () => { void this.sendDrafts(false); });
     document.querySelector("#copy-all")?.addEventListener("click", () => { void this.copyAll(); });
   }
 
   private render(): void {
     this.renderDraft();
     this.renderList();
-    const count = this.items.filter((item) => item.status === "draft").length;
+    const count = this.items.filter((item) => item.status === "pending").length;
     const toggle = document.querySelector("#toggle-instructions") as HTMLButtonElement;
     setBadge(toggle, count);
   }
@@ -172,7 +144,7 @@ export class InstructionsPanel {
     row.innerHTML = `
       <div class="instruction-row-header"><span class="status-badge status-${item.status}">${label}</span><span class="instruction-comment-text"></span></div>
       <div class="instruction-screen">${this.escape(item.screen)} · 要素 ${item.elements.length}件</div>
-      <div class="instruction-row-actions"><button data-action="yaml" type="button">YAML</button><button data-action="copy" type="button">コピー</button>${item.status === "draft" ? '<button data-action="delete" type="button">削除</button>' : ""}</div>
+      <div class="instruction-row-actions"><button data-action="yaml" type="button">YAML</button><button data-action="copy" type="button">コピー</button>${item.status === "pending" ? '<button data-action="delete" type="button">削除</button>' : ""}</div>
       <pre class="instruction-yaml" hidden></pre>`;
     row.querySelector(".instruction-comment-text")!.textContent = item.comment;
     row.addEventListener("mouseenter", () => this.highlightItem(item));
@@ -183,17 +155,19 @@ export class InstructionsPanel {
       yaml.textContent = instructionToYaml(item);
     });
     row.querySelector('[data-action="copy"]')?.addEventListener("click", () => { void this.copy(instructionToYaml(item)); });
-    row.querySelector('[data-action="delete"]')?.addEventListener("click", () => { void this.deleteItem(item.id); });
+    row.querySelector('[data-action="delete"]')?.addEventListener("click", () => { void this.deleteItem(item); });
     return row;
   }
 
   private highlightItem(item: Instruction): void {
-    const frame = document.querySelector(`#${item.pane}-frame`) as HTMLIFrameElement;
+    const frame = this.frameFor(item);
+    if (!frame) return;
     frame.contentWindow?.postMessage({ source: "uai", type: "highlight", pane: item.pane, ids: item.elements.map((element) => element.id).filter((id): id is string => Boolean(id)) }, location.origin);
   }
 
   private clearHighlight(item: Instruction): void {
-    const frame = document.querySelector(`#${item.pane}-frame`) as HTMLIFrameElement;
+    const frame = this.frameFor(item);
+    if (!frame) return;
     frame.contentWindow?.postMessage({ source: "uai", type: "clearHighlight", pane: item.pane }, location.origin);
   }
 
@@ -206,19 +180,24 @@ export class InstructionsPanel {
     catch { this.toast("コピーできませんでした"); }
   }
 
-  private async deleteItem(id: string): Promise<void> {
+  private async deleteItem(item: Instruction): Promise<void> {
     try {
-      const response = await fetch(`/api/instructions/${encodeURIComponent(id)}`, { method: "DELETE" });
+      const response = await fetch(`/api/instructions/${encodeURIComponent(item.id)}`, { method: "DELETE" });
       if (!response.ok) throw new Error();
       await this.refresh();
-      this.onDeleteDraft?.();
+      this.onDeleteDraft?.(item);
     } catch {
       this.toast("指示を削除できませんでした");
     }
   }
 
   private statusLabel(status: Instruction["status"]): string {
-    return { draft: "未送信", pending: "未対応", in_progress: "対応中", done: "対応済み", adopted: "採用", rejected: "却下" }[status];
+    return { pending: "未対応", in_progress: "対応中", done: "対応済み", adopted: "採用", rejected: "却下" }[status];
+  }
+
+  private frameFor(item: Instruction): HTMLIFrameElement | null {
+    if (item.screen.startsWith("card:")) return document.querySelector(`.canvas-card[data-object="${CSS.escape(item.screen)}"] iframe`);
+    return document.querySelector(`#${item.pane}-frame`);
   }
 
   private escape(value: string): string {

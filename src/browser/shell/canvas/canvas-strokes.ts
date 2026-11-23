@@ -287,9 +287,9 @@ class CanvasStrokes {
 
   private strokeMenuItems(object: StrokeObject): MenuItem[] {
     const ids = selectedStrokeIds(this.controller, object.id);
-    const overlap = topWindow(this.controller.state, object, this.controller);
+    const overlap = topSelectionTarget(this.controller.state, object, this.controller);
     return [
-      { label: "この範囲で指示を書く", disabled: !overlap, action: () => { if (overlap) this.selectInWindow(object, overlap); } },
+      { label: "この範囲で指示を書く", disabled: !overlap, action: () => { if (overlap) this.selectInTarget(object, overlap); } },
       { label: "前面へ", action: () => this.layer(ids, "forward"), separatorBefore: true },
       { label: "背面へ", action: () => this.layer(ids, "backward") },
       { label: "最前面へ", action: () => this.layer(ids, "front") },
@@ -301,13 +301,17 @@ class CanvasStrokes {
     ];
   }
 
-  private selectInWindow(object: StrokeObject, pane: "before" | "after"): void {
-    const target = findObject(this.controller.state, pane);
-    const frame = frameOf(pane);
-    if (!target || !frame?.contentWindow) { this.toast("指示の範囲を窓に送れませんでした"); return; }
-    const rect = canvasRectToIframe(rectOf(object, this.controller), target, WINDOW_BORDER, WINDOW_TITLE_HEIGHT);
+  private selectInTarget(object: StrokeObject, targetId: string): void {
+    const target = findObject(this.controller.state, targetId);
+    const card = targetId.startsWith("card:");
+    const frame = card
+      ? document.querySelector<HTMLIFrameElement>(`.canvas-card[data-object="${CSS.escape(targetId)}"] iframe`)
+      : frameOf(targetId as "before" | "after");
+    if (!target || !frame?.contentWindow) { this.toast("指示の範囲を画面に送れませんでした"); return; }
+    const rect = canvasRectToIframe(rectOf(object, this.controller), target, WINDOW_BORDER, card ? 28 : WINDOW_TITLE_HEIGHT);
+    const pane = card ? "after" : targetId as "before" | "after";
     try { frame.contentWindow.postMessage({ source: "uai", type: "selectRect", pane, rect }, location.origin); }
-    catch { this.toast("指示の範囲を窓に送れませんでした"); }
+    catch { this.toast("指示の範囲を画面に送れませんでした"); }
   }
 
   private layer(ids: string[], action: "forward" | "backward" | "front" | "back"): void {
@@ -397,9 +401,9 @@ function overlaps(first: CanvasRect, second: CanvasRect): boolean {
   return first.x <= second.x + second.width && first.x + first.width >= second.x && first.y <= second.y + second.height && first.y + first.height >= second.y;
 }
 
-function topWindow(state: CanvasState, stroke: StrokeObject, controller: CanvasController): "before" | "after" | undefined {
+function topSelectionTarget(state: CanvasState, stroke: StrokeObject, controller: CanvasController): string | undefined {
   const rect = rectOf(stroke, controller);
-  return [...state.objects].reverse().find((item) => (item.id === "before" || item.id === "after") && item.kind === "window" && item.visible && overlaps(rect, rectOf(item, controller)))?.id as "before" | "after" | undefined;
+  return [...state.objects].reverse().find((item) => (item.kind === "window" || item.kind === "card") && item.visible && overlaps(rect, rectOf(item, controller)))?.id;
 }
 
 function stagePoint(event: { clientX: number; clientY: number }, stage?: HTMLElement): Point {

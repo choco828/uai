@@ -120,7 +120,10 @@ export class CanvasInput {
       const dx = event.clientX - gesture.origin.x;
       const dy = event.clientY - gesture.origin.y;
       if (!gesture.moved && Math.hypot(dx, dy) < DRAG_THRESHOLD_PX) return;
-      if (!gesture.moved) document.querySelector<HTMLElement>("#stage")?.setPointerCapture(gesture.pointerId);
+      if (!gesture.moved) {
+        document.querySelector<HTMLElement>("#stage")?.setPointerCapture(gesture.pointerId);
+        window.getSelection()?.removeAllRanges();
+      }
       gesture.moved = true;
       const zoom = this.controller.state.camera.zoom;
       const delta = this.hooks.moveAdjustment?.(gesture.start, gesture.ids, dx / zoom, dy / zoom, event.altKey) ?? { dx: dx / zoom, dy: dy / zoom };

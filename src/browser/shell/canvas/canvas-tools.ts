@@ -4,9 +4,11 @@ import type { CanvasState } from "../../../shared/canvas-model.js";
 // キャンバスのツール(メモ・ペン・消しゴム)と、追加のオブジェクトの描画・右クリックの登録口。
 // メモ・画像・線はそれぞれ別のファイルで作り、ここに登録する(canvas-extras.ts から)。
 
-export type CanvasTool = "pointer" | "note" | "pen" | "eraser";
+// interact: 窓の覆いを外し、変更前も変更後も明るいまま中のボタンを押せる(窓はタイトルバーで動かす)
+export type CanvasTool = "pointer" | "interact" | "note" | "pen" | "eraser";
 
 const TOOL_BUTTONS: Record<Exclude<CanvasTool, "pointer">, { id: string; key: string }> = {
+  interact: { id: "interact-mode", key: "i" },
   note: { id: "note-mode", key: "n" },
   pen: { id: "pen-mode", key: "p" },
   eraser: { id: "eraser-mode", key: "e" }

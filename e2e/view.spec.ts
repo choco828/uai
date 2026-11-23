@@ -116,3 +116,17 @@ test("右クリックメニューから窓をロックすると動かせない",
   expect((await page.locator(".canvas-window[data-window=before]").boundingBox())?.x).toBeCloseTo(box.x, 0);
   await expect(page.locator('#layer-list [data-layer="before"] button[aria-label="ロックを解除"]')).toBeVisible();
 });
+
+test("操作ツールでは両方の窓が明るいまま、どちらの画面のボタンも押せる", async ({ page }) => {
+  await page.keyboard.press("i");
+  await expect(page.locator("#interact-mode")).toHaveAttribute("aria-pressed", "true");
+  for (const pane of ["before", "after"] as const) {
+    const frame = page.frameLocator(`#${pane}-frame`);
+    await frame.locator("button").evaluate((element) => element.addEventListener("click", () => { element.textContent = "押した"; }));
+    await frame.locator("button").click();
+    await expect(frame.locator("button")).toHaveText("押した");
+  }
+  await expect(page.locator(".canvas-window.dimmed")).toHaveCount(0);
+  await page.locator("#object-mode").click();
+  await expect(page.locator(".canvas-window[data-window=after] .window-shield")).toBeVisible();
+});

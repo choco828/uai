@@ -38,9 +38,9 @@ export async function runMcp(cwd: string = process.cwd()): Promise<void> {
   server.registerTool("uai_copy_before_to_after", { description: "変更前(.uai/before)の内容で変更後(.uai/prototype)を置き換える(却下と同じ)。上書きされる側は .uai/backups に退避される" }, async () => textResult(await mcpCopyBeforeToAfter(cwd)));
   server.registerTool("uai_snapshot", { description: "(旧名)uai_copy_after_to_before と同じ" }, async () => textResult(await mcpCopyAfterToBefore(cwd)));
   server.registerTool("uai_get_instructions", {
-    description: "人が UAI で作った修正指示を取得する。反映を始めたら in_progress、終わったら done にすること",
+    description: "人が UAI で作った未対応の修正指示を取得する。反映を始めたら in_progress、終わったら done にすること",
     inputSchema: {
-      status: z.enum(["draft", "pending", "in_progress", "done", "adopted", "rejected"]).optional(),
+      status: z.enum(["pending", "in_progress", "done", "adopted", "rejected"]).optional(),
       format: z.enum(["yaml", "json"]).optional()
     }
   }, async (args) => textResult(await mcpGetInstructions(cwd, args.status, args.format || "yaml")));
