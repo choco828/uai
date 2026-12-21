@@ -107,6 +107,25 @@ uai init --target <unity-ugui|unity-uitk|compose|web> --agent <claude|codex|gene
 
 ---
 
+## 最新版へのアップデート
+
+AI エージェントに「UAI を最新版に更新して」と伝えるか、以下のコマンドで更新できます（既存の `.uai/` 配下のモックや履歴はそのまま残ります）。
+
+- **`npm install -g` で導入した場合**:
+  ```bash
+  npm install -g git+https://github.com/choco828/uai.git
+  ```
+- **`git clone` + `npm link` で導入した場合**（クローン先フォルダで実行）:
+  ```bash
+  git pull
+  npm install
+  npm run build
+  ```
+
+更新後、プロジェクト内の AI ガイド（`CLAUDE.md` / `AGENTS.md`）を最新化したい場合はプロジェクトルートで `uai init` を再実行してください（既存モックや `config.json` は上書きされません）。起動中の UAI サーバーがある場合は再起動してください。
+
+---
+
 ## 主な機能
 
 - **1 枚の無限キャンバス**: 変更前（`.uai/before/`）と変更後（`.uai/prototype/`）を自由な窓として配置し、ズーム・パン・レイヤー管理・スナップ・複数選択で作業できます

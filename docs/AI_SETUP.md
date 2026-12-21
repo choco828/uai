@@ -195,3 +195,31 @@ UAI は **MCP** と **CLI** の両方で操作できます。MCP に対応した
    - ブラウザのキャンバス上で「変更前」「変更後」を見比べながら、範囲指定（`R`）・バケツ（`B`）・要素移動（`V`）・ペンで修正依頼を書けます。
    - 修正を書いたらチャットで **「UAI のモック修正を反映して」** と伝えるだけで、AI が `.uai/prototype/` を更新します。
    - 画面を右クリックして **「この画面でデザイン確定」** を押したあと、**「UAI の採用内容を実アプリへ移植して」** と伝えると、実アプリコードへ反映されます。
+
+---
+
+## アップデート手順（「UAI を最新版に更新して」と言われた場合）
+
+既存の `.uai/` データ（モック・チェックポイント・キャンバス配置など）は保持したまま、本体とガイドだけを更新します。
+
+1. **現在の導入場所を確認する**
+   - `which uai`（Windows PowerShell は `(Get-Command uai).Source`）や `npm ls -g uai --depth=0` で、グローバル導入か `git clone` + `npm link` かを確認します。
+2. **UAI 本体を更新する**
+   - **`npm install -g` で導入されている場合**:
+     ```bash
+     npm install -g git+https://github.com/choco828/uai.git
+     ```
+   - **`git clone` + `npm link` で導入されている場合**（クローン先ディレクトリで実行）:
+     ```bash
+     git pull
+     npm install
+     npm run build
+     ```
+3. **プロジェクトの AI ガイドを最新化する（任意・推奨）**
+   - 対象プロジェクトのルートで、既存の `--target` / `--agent` に合わせて `uai init --target <target> --agent <agent>` を再実行します。
+   - 既存の `.uai/prototype/` や `.uai/config.json` はスキップされ、`CLAUDE.md` / `AGENTS.md` の `<!-- UAI:BEGIN -->`〜`<!-- UAI:END -->` ブロックだけが最新化されます。
+   - 本体のインストール場所が変わった場合は、古い `.uai/launch.cjs` を削除してから `uai init` を実行してください。
+4. **スキルを更新する（配置している場合）**
+   - `skills/uai/SKILL.md` をエージェントのスキルフォルダにコピーしている場合は、最新版で上書きします。
+5. **サーバーを再起動する**
+   - すでに UAI サーバーが起動している場合（`.uai/runtime.json` の PID が生きている場合）は停止してから `uai open` で再起動し、更新完了をユーザーへ報告します。

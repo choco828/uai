@@ -1,6 +1,6 @@
 ---
 name: uai
-description: ローカル UI 共同制作ツール UAI（HTML モック上で変更前後を同期比較・案くらべし、採用したデザインを実アプリへ移植する）の導入と日々の運用を行う。「UAI を入れて」「UAI を導入して」「UAI を作って」「UAI で UI を直したい」「UAI の指示を反映して」「UAI のお題に案を置いて」「UAI の採用内容を移植して」と言われたときに使う。
+description: ローカル UI 共同制作ツール UAI（HTML モック上で変更前後を同期比較・案くらべし、採用したデザインを実アプリへ移植する）の導入と日々の運用を行う。「UAI を入れて」「UAI を導入して」「UAI を作って」「UAI を更新して」「UAI で UI を直したい」「UAI の指示を反映して」「UAI のお題に案を置いて」「UAI の採用内容を移植して」と言われたときに使う。
 ---
 
 # UAI の導入と運用
@@ -91,3 +91,13 @@ UAI は、AI と一緒に UI を作るためのローカルツールです。
 4. `.uai/prototype/UAI_CONVENTIONS.md` に従って実アプリへ移植する。デバッグ値があれば `uai_get_debug_values` も反映する。
 5. 実アプリの画面を `uai_compare_real`（Android: `source="android"`、Unity: `source="image"`、Web: `source="url"`）で比較する。
 6. 差がなくなったら `uai_mark_ported` で移植済みにする。
+
+---
+
+## 6. 最新版へのアップデート（「UAI を更新して」「UAI をアップデートして」）
+
+1. 導入方法に合わせて UAI 本体を更新する（`.uai/` のモックや履歴は消えない）。
+   - `npm install -g` で導入済み: `npm install -g git+https://github.com/choco828/uai.git`
+   - `git clone` + `npm link` で導入済み: クローン先フォルダで `git pull && npm install && npm run build`
+2. 必要なら対象プロジェクトで `uai init` を再実行して `CLAUDE.md` / `AGENTS.md` のガイドを更新する（既存モックは維持される。本体パスが変わった場合のみ `.uai/launch.cjs` を消してから実行）。
+3. 起動中の UAI サーバーがあれば停止し、`uai open` で再起動する。
