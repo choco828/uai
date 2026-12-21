@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { WebSocketServer, WebSocket } from "ws";
 import { getPaths } from "../core/paths.js";
 import { ensureBefore } from "../core/sides.js";
+import { ensureInitialCheckpoint, resolveBeforeDir } from "../core/checkpoints.js";
 import { writeRuntime, clearRuntime, RuntimeInfo } from "../core/runtime-file.js";
 import { isSafePath, serveStaticFile } from "./static.js";
 import { injectRuntime } from "./inject.js";
@@ -24,6 +25,7 @@ export interface RunningServer {
 export async function startServer(root: string): Promise<RunningServer> {
   const paths = getPaths(root);
   await ensureBefore(root);
+  await ensureInitialCheckpoint(root);
   const clients = new Set<WebSocket>();
   const sendAll = (message: object): void => {
     const text = JSON.stringify(message);
@@ -179,7 +181,7 @@ async function routeStatic(request: IncomingMessage, response: ServerResponse, u
   if (url.pathname.startsWith("/pane/after/")) await servePane(response, paths.prototype, "after", url.pathname.slice("/pane/after/".length));
   else if (url.pathname.startsWith("/pane/before/")) {
     await ensureBefore(root);
-    await servePane(response, paths.before, "before", url.pathname.slice("/pane/before/".length));
+    await servePane(response, await resolveBeforeDir(root), "before", url.pathname.slice("/pane/before/".length));
   } else {
     response.writeHead(404);
     response.end("見つかりません");

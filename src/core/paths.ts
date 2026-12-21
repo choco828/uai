@@ -8,6 +8,8 @@ export interface UaiPaths {
   prototype: string;
   before: string;
   backups: string;
+  checkpoints: string;
+  checkpointsIndex: string;
   snapshots: string;
   runtime: string;
   state: string;
@@ -39,6 +41,8 @@ export function getPaths(root: string): UaiPaths {
     prototype: join(uai, "prototype"),
     before: join(uai, "before"),
     backups: join(uai, "backups"),
+    checkpoints: join(uai, "checkpoints"),
+    checkpointsIndex: join(uai, "checkpoints", "index.json"),
     snapshots: join(uai, "snapshots"),
     runtime: join(uai, "runtime.json"),
     state: join(uai, "state.json"),

@@ -25,7 +25,7 @@ export async function windowMenu(page: Page, pane: Pane, label: string): Promise
 }
 
 export async function adoptWindow(page: Page, pane: Pane): Promise<void> {
-  await windowMenu(page, pane, "この画面を採用");
+  await windowMenu(page, pane, "この画面でデザイン確定");
   await page.locator('[data-confirm="ok"]').click();
 }
 

@@ -9,6 +9,7 @@ export class InstructionsPanel {
   private open = false;
   /** 人が自分で閉じたら、バケツや移動のたびに勝手に開かない。 */
   private closedByUser = false;
+  private readonly copyResetTimers = new WeakMap<HTMLButtonElement, { label: string; timer: number }>();
 
   constructor(private readonly toast: (message: string) => void, private readonly onDeleteDraft?: (item: Instruction) => void,
     private readonly getDevice?: (pane: "before" | "after") => string) {
@@ -60,21 +61,21 @@ export class InstructionsPanel {
       this.items = await response.json() as Instruction[];
       this.render();
     } catch {
-      this.toast("指示を取得できませんでした");
+      this.toast("モック修正を取得できませんでした");
     }
   }
 
   private renderShell(): void {
     const panel = document.querySelector("#instructions-panel") as HTMLElement;
     panel.innerHTML = `
-      <div class="panel-header"><h2>指示</h2><button id="instructions-close" type="button" title="閉じる">閉じる</button></div>
+      <div class="panel-header"><h2>モック修正</h2><button id="instructions-close" type="button" title="閉じる">閉じる</button></div>
       <div class="instruction-actions">
         <button id="copy-all" type="button">すべてコピー</button>
       </div>
       <div id="instruction-draft-host"></div>
       <div id="instruction-list" class="instruction-list"></div>`;
     document.querySelector("#instructions-close")?.addEventListener("click", () => this.toggleByUser(false));
-    document.querySelector("#copy-all")?.addEventListener("click", () => { void this.copyAll(); });
+    document.querySelector("#copy-all")?.addEventListener("click", (event) => { void this.copyAll(event.currentTarget as HTMLButtonElement); });
   }
 
   private render(): void {
@@ -126,7 +127,7 @@ export class InstructionsPanel {
       this.draft = null;
       await this.refresh();
     } catch {
-      this.toast("指示を追加できませんでした");
+      this.toast("モック修正を追加できませんでした");
     }
   }
 
@@ -154,7 +155,9 @@ export class InstructionsPanel {
       yaml.hidden = !yaml.hidden;
       yaml.textContent = instructionToYaml(item);
     });
-    row.querySelector('[data-action="copy"]')?.addEventListener("click", () => { void this.copy(instructionToYaml(item)); });
+    row.querySelector('[data-action="copy"]')?.addEventListener("click", (event) => {
+      void this.copy(instructionToYaml(item), "コピーしました", event.currentTarget as HTMLButtonElement);
+    });
     row.querySelector('[data-action="delete"]')?.addEventListener("click", () => { void this.deleteItem(item); });
     return row;
   }
@@ -171,13 +174,34 @@ export class InstructionsPanel {
     frame.contentWindow?.postMessage({ source: "uai", type: "clearHighlight", pane: item.pane }, location.origin);
   }
 
-  private async copyAll(): Promise<void> {
-    await this.copy(instructionsToYaml(this.items));
+  private async copyAll(button?: HTMLButtonElement): Promise<void> {
+    if (!this.items.length) {
+      this.toast("コピーする項目がありません");
+      return;
+    }
+    await this.copy(instructionsToYaml(this.items), "すべてコピーしました", button);
   }
 
-  private async copy(text: string): Promise<void> {
-    try { await navigator.clipboard.writeText(text); }
-    catch { this.toast("コピーできませんでした"); }
+  private async copy(text: string, doneMessage = "コピーしました", button?: HTMLButtonElement): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(text);
+      this.toast(doneMessage);
+      if (button) this.flashCopied(button);
+    } catch {
+      this.toast("コピーできませんでした");
+    }
+  }
+
+  private flashCopied(button: HTMLButtonElement): void {
+    const existing = this.copyResetTimers.get(button);
+    const label = existing ? existing.label : (button.textContent || "");
+    if (existing) window.clearTimeout(existing.timer);
+    button.textContent = "コピーしました";
+    const timer = window.setTimeout(() => {
+      button.textContent = label;
+      this.copyResetTimers.delete(button);
+    }, 1500);
+    this.copyResetTimers.set(button, { label, timer });
   }
 
   private async deleteItem(item: Instruction): Promise<void> {
@@ -187,12 +211,12 @@ export class InstructionsPanel {
       await this.refresh();
       this.onDeleteDraft?.(item);
     } catch {
-      this.toast("指示を削除できませんでした");
+      this.toast("モック修正を削除できませんでした");
     }
   }
 
   private statusLabel(status: Instruction["status"]): string {
-    return { pending: "未対応", in_progress: "対応中", done: "対応済み", adopted: "採用", rejected: "却下" }[status];
+    return { pending: "未対応", in_progress: "対応中", done: "対応済み", adopted: "確定", rejected: "却下" }[status];
   }
 
   private frameFor(item: Instruction): HTMLIFrameElement | null {

@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { loadConfig } from "../core/config.js";
 import { ensureBefore, copyAfterToBefore } from "../core/sides.js";
+import { createCheckpoint, deleteCheckpoint, ensureInitialCheckpoint, selectBeforeCheckpoint } from "../core/checkpoints.js";
 import { DEVICES } from "../core/devices.js";
 import { isGitRepo } from "../core/git.js";
 import { adopt, reject } from "../core/adopt.js";
@@ -97,10 +98,60 @@ export async function handleApi(request: IncomingMessage, response: ServerRespon
   if ((url.pathname === "/api/copy-to-before" || url.pathname === "/api/snapshot") && request.method === "POST") {
     try {
       const result = await copyAfterToBefore(root);
+      await selectBeforeCheckpoint(root, null);
       broadcast({ type: "reload", pane: "before" });
       broadcast({ type: "state" });
+      broadcast({ type: "checkpoints" });
       return json(response, 200, { ok: true, backup: result.backup });
     } catch (cause) { return jsonError(response, cause); }
+  }
+  if (url.pathname === "/api/checkpoints" && request.method === "GET") {
+    try { return json(response, 200, await ensureInitialCheckpoint(root)); }
+    catch (cause) { return jsonError(response, cause); }
+  }
+  if (url.pathname === "/api/checkpoints" && request.method === "POST") {
+    try {
+      const body = await readUnknownJson(request);
+      const parsed = z.object({ name: z.string().optional(), from: z.enum(["before", "after"]).optional() }).safeParse(body);
+      if (!parsed.success) return json(response, 400, { ok: false, error: "チェックポイントの入力内容が正しくありません" });
+      const created = await createCheckpoint(root, { name: parsed.data.name, from: parsed.data.from ?? "after", source: "manual" });
+      broadcast({ type: "checkpoints" });
+      return json(response, 201, created);
+    } catch (cause) {
+      if (cause instanceof Error && cause.message.includes("JSON")) return json(response, 400, { ok: false, error: cause.message });
+      return jsonError(response, cause);
+    }
+  }
+  if (url.pathname === "/api/checkpoints/active" && request.method === "PUT") {
+    try {
+      const body = await readUnknownJson(request);
+      const parsed = z.object({ id: z.string().nullable() }).safeParse(body);
+      if (!parsed.success) return json(response, 400, { ok: false, error: "チェックポイント ID を指定してください" });
+      const state = await selectBeforeCheckpoint(root, parsed.data.id);
+      broadcast({ type: "reload", pane: "before" });
+      broadcast({ type: "checkpoints" });
+      return json(response, 200, state);
+    } catch (cause) {
+      if (cause instanceof Error && (cause.message.includes("見つかりません") || cause.message.includes("JSON"))) {
+        return json(response, 400, { ok: false, error: cause.message });
+      }
+      return jsonError(response, cause);
+    }
+  }
+  const checkpointMatch = url.pathname.match(/^\/api\/checkpoints\/([^/]+)$/);
+  if (checkpointMatch && request.method === "DELETE") {
+    try {
+      const id = decodeURIComponent(checkpointMatch[1]);
+      const result = await deleteCheckpoint(root, id);
+      if (result.activeChanged) broadcast({ type: "reload", pane: "before" });
+      broadcast({ type: "checkpoints" });
+      return json(response, 200, { ok: true, ...result.state });
+    } catch (cause) {
+      if (cause instanceof Error && (cause.message.includes("見つかりません") || cause.message.includes("正しくありません"))) {
+        return json(response, 404, { ok: false, error: cause.message });
+      }
+      return jsonError(response, cause);
+    }
   }
   if (url.pathname === "/api/adopt" && request.method === "POST") {
     try {
@@ -111,6 +162,7 @@ export async function handleApi(request: IncomingMessage, response: ServerRespon
       broadcast({ type: "reload", pane: "before" });
       broadcast({ type: "reload", pane: "after" });
       broadcast({ type: "state" });
+      broadcast({ type: "checkpoints" });
       broadcast({ type: "portQueue" });
       broadcast({ type: "instructions" });
       return json(response, 200, result);

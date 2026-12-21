@@ -1,5 +1,6 @@
 import { loadConfig } from "./config.js";
 import { copyAfterToBefore, copyBeforeToAfter, ensureBefore, replaceDirectoryContents } from "./sides.js";
+import { createCheckpoint, resolveBeforeDir, selectBeforeCheckpoint } from "./checkpoints.js";
 import { isGitRepo, commitPaths } from "./git.js";
 import { appendAdoption, compareDirectories, rejectDoneInstructions } from "./porting/queue.js";
 import { getPaths } from "./paths.js";
@@ -27,9 +28,17 @@ export async function adopt(root: string, options?: AdoptOptions | string): Prom
   if (!adoptedExists) await replaceDirectoryContents(paths.before, paths.adopted);
   const oldDir = paths.adopted;
 
+  const activeBeforeDir = await resolveBeforeDir(root);
+  const usingCheckpoint = activeBeforeDir !== paths.before;
   const adoptedSideDir = normalized.side === "after" ? paths.prototype : paths.before;
-  if (normalized.side === "after") await copyAfterToBefore(root);
-  else await copyBeforeToAfter(root);
+  if (normalized.side === "after") {
+    await copyAfterToBefore(root);
+    await createCheckpoint(root, { name: normalized.summary, from: "after", source: "adopt" });
+  } else {
+    if (usingCheckpoint) await replaceDirectoryContents(activeBeforeDir, paths.before);
+    await copyBeforeToAfter(root);
+  }
+  await selectBeforeCheckpoint(root, null);
 
   const changes = await compareDirectories(oldDir, adoptedSideDir);
   await replaceDirectoryContents(adoptedSideDir, paths.adopted);

@@ -139,13 +139,13 @@ test("変更前にコピー・変更前採用・変更後採用", async ({ page 
   await expect(page.frameLocator("#before-frame").getByText("変更済み")).toHaveCount(0);
 
   await adoptWindow(page, "before");
-  await expect(page.locator("#toast")).toContainText("変更前を採用しました(移植の作業待ちに積む変更はありません)");
+  await expect(page.locator("#toast")).toContainText("変更前でデザインを確定しました(本体反映待ちに積む変更はありません)");
   await expect(page.frameLocator("#after-frame").getByText("パネルを開く")).toBeVisible({ timeout: 3000 });
 
   await writeFile(join(root(), ".uai", "prototype", "index.html"), "<html lang=\"ja\"><body><h1>採用後の状態</h1></body></html>");
   await expect(page.frameLocator("#after-frame").getByText("採用後の状態")).toBeVisible();
   await adoptWindow(page, "after");
-  await expect(page.locator("#toast")).toContainText("変更後を採用しました");
+  await expect(page.locator("#toast")).toContainText("変更後でデザインを確定しました(本体反映待ちに追加)");
   // 変更前の採用(初めての採用)は積まず、変更後の採用だけが積まれる
   await expect.poll(async () => JSON.parse(await readFile(join(root(), ".uai", "port-queue.json"), "utf8")).length).toBe(1);
   await expect(page.frameLocator("#before-frame").getByText("採用後の状態")).toBeVisible();

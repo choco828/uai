@@ -11,7 +11,7 @@ import { adopt, reject } from "../src/core/adopt.js";
 import { readInstructions, setInstructionStatus, writeInstructions } from "../src/core/instructions.js";
 import { injectRuntime } from "../src/server/inject.js";
 import { clampRate, snapRate, rateToSlider, sliderToRate } from "../src/shared/speed.js";
-import { parseSyncEvent, resolveTarget, serializeSyncEvent, toScrollRatio, fromScrollRatio } from "../src/shared/sync.js";
+import { parseSyncEvent, resolveTarget, serializeSyncEvent, toScrollRatio, fromScrollRatio, isScrollEcho } from "../src/shared/sync.js";
 import { initProject } from "../src/commands/init.js";
 import { isGitRepo } from "../src/core/git.js";
 import { isUaiMessage } from "../src/shared/protocol.js";
@@ -249,6 +249,16 @@ describe("速度と同期", () => {
     expect(toScrollRatio(50, 500, 100)).toBe(0.125);
     expect(fromScrollRatio(0.125, 500, 100)).toBe(50);
     expect(toScrollRatio(50, 100, 100)).toBe(0);
+  });
+
+  it("相手の窓から受けて動かしたスクロールは、送り返さない", () => {
+    expect(isScrollEcho(undefined, { left: 0, top: 120 })).toBe(false);
+    expect(isScrollEcho({ left: 0, top: 120 }, { left: 0, top: 120 })).toBe(true);
+    // 比率から戻した位置は端数が出るので、1px までは同じとみなす
+    expect(isScrollEcho({ left: 0, top: 120.4 }, { left: 0, top: 121 })).toBe(true);
+    // 人がそこから動かしたら送る
+    expect(isScrollEcho({ left: 0, top: 120 }, { left: 0, top: 160 })).toBe(false);
+    expect(isScrollEcho({ left: 0, top: 120 }, { left: 30, top: 120 })).toBe(false);
   });
 });
 

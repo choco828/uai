@@ -76,7 +76,7 @@ test("変更後を囲んだ線から指示範囲を選ぶ", async ({ page }) => 
   const line = await path.boundingBox();
   if (!line) throw new Error("囲み線が見つかりません");
   await page.mouse.click(line.x + line.width / 2, line.y, { button: "right" });
-  await page.getByRole("menuitem", { name: "この範囲で指示を書く" }).click();
+  await page.getByRole("menuitem", { name: "この範囲でモック修正を書く" }).click();
   const panel = page.locator("#instructions-panel");
   await expect(panel).toBeVisible();
   await expect(panel).not.toBeEmpty();

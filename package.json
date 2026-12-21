@@ -1,13 +1,43 @@
 {
   "name": "uai",
   "version": "0.1.0",
-  "private": true,
+  "description": "Local visual workbench for co-designing UI with AI agents on synchronized HTML mocks before porting to Unity, Android Compose, or Web.",
+  "license": "MIT",
   "type": "module",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "keywords": [
+    "ai",
+    "ui",
+    "mcp",
+    "prototype",
+    "mock",
+    "unity",
+    "jetpack-compose",
+    "design-tool"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/choco828/uai.git"
+  },
+  "homepage": "https://github.com/choco828/uai#readme",
+  "bugs": {
+    "url": "https://github.com/choco828/uai/issues"
+  },
   "bin": {
     "uai": "dist/cli.js"
   },
+  "files": [
+    "dist",
+    "skills",
+    "docs/AI_SETUP.md",
+    "README.md",
+    "LICENSE"
+  ],
   "scripts": {
     "build": "node ./node_modules/typescript/bin/tsc -p tsconfig.server.json && node ./node_modules/typescript/bin/tsc -p tsconfig.browser.json && node scripts/copy-assets.mjs",
+    "prepare": "npm run build",
     "test": "node ./node_modules/vitest/vitest.mjs run --coverage",
     "test:e2e": "npm run build && node ./node_modules/@playwright/test/cli.js test"
   },

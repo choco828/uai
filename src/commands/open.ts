@@ -9,6 +9,12 @@ export interface OpenResult {
   url: string;
 }
 
+export function browserLaunchCommand(url: string, platform: NodeJS.Platform = process.platform): { command: string; args: string[] } {
+  if (platform === "win32") return { command: "cmd", args: ["/c", "start", "", url] };
+  if (platform === "darwin") return { command: "open", args: [url] };
+  return { command: "xdg-open", args: [url] };
+}
+
 export async function openProject(cwd: string = process.cwd(), noBrowser = false): Promise<OpenResult> {
   const root = findProjectRoot(cwd);
   if (!root) throw new Error("uai init を先に実行してください");
@@ -16,7 +22,9 @@ export async function openProject(cwd: string = process.cwd(), noBrowser = false
   if (!runtime || !await isRuntimeAlive(root)) runtime = await startAndWait(root);
   const url = `http://127.0.0.1:${runtime.port}/`;
   if (!noBrowser) {
-    spawn("cmd", ["/c", "start", "", url], { detached: false, windowsHide: true, stdio: "ignore" });
+    const { command, args } = browserLaunchCommand(url);
+    const child = spawn(command, args, { detached: false, windowsHide: true, stdio: "ignore" });
+    child.on("error", () => {});
   }
   if (!noBrowser) info(url);
   return { url };

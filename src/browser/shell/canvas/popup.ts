@@ -4,8 +4,15 @@ export interface MenuItem {
   label: string;
   action: () => void;
   disabled?: boolean;
+  danger?: boolean;
   separatorBefore?: boolean;
   key?: string;
+}
+
+export interface ConfirmOptions {
+  danger?: boolean;
+  /** この文字列と一致するまで実行ボタンを押せないようにする(破壊的操作の誤操作防止) */
+  requireText?: string;
 }
 
 export function closePopups(): void {
@@ -23,6 +30,7 @@ export function showContextMenu(x: number, y: number, items: ReadonlyArray<MenuI
     button.type = "button";
     button.setAttribute("role", "menuitem");
     button.disabled = Boolean(item.disabled);
+    if (item.danger) button.classList.add("danger");
     button.textContent = item.label;
     if (item.key) {
       const key = document.createElement("kbd");
@@ -44,7 +52,7 @@ export function showContextMenu(x: number, y: number, items: ReadonlyArray<MenuI
   closeOnOutside(menu);
 }
 
-export function confirmPopover(message: string, confirmLabel: string, onConfirm: () => void): void {
+export function confirmPopover(message: string, confirmLabel: string, onConfirm: () => void, options?: ConfirmOptions): void {
   closePopups();
   const popover = document.createElement("div");
   popover.className = "confirm-popover";
@@ -52,21 +60,45 @@ export function confirmPopover(message: string, confirmLabel: string, onConfirm:
   popover.setAttribute("aria-modal", "true");
   const text = document.createElement("p");
   text.textContent = message;
+  popover.append(text);
   const actions = document.createElement("div");
   actions.className = "confirm-actions";
   const cancel = Object.assign(document.createElement("button"), { type: "button", textContent: "キャンセル" });
-  const ok = Object.assign(document.createElement("button"), { type: "button", textContent: confirmLabel, className: "primary" });
+  const ok = Object.assign(document.createElement("button"), { type: "button", textContent: confirmLabel, className: options?.danger ? "danger" : "primary" });
   ok.dataset.confirm = "ok";
   cancel.addEventListener("click", () => popover.remove());
-  ok.addEventListener("click", () => { popover.remove(); onConfirm(); });
+  ok.addEventListener("click", () => { if (!ok.disabled) { popover.remove(); onConfirm(); } });
+  let requireInput: HTMLInputElement | null = null;
+  if (options?.requireText) {
+    const required = options.requireText;
+    ok.disabled = true;
+    const label = document.createElement("label");
+    label.className = "confirm-require";
+    label.textContent = `確認のため「${required}」と入力してください`;
+    requireInput = document.createElement("input");
+    requireInput.type = "text";
+    requireInput.className = "prompt-input";
+    requireInput.placeholder = required;
+    requireInput.addEventListener("input", () => { ok.disabled = requireInput!.value.trim() !== required; });
+    requireInput.addEventListener("keydown", (event) => { if (event.key === "Enter" && !ok.disabled) ok.click(); });
+    label.append(requireInput);
+    popover.append(label);
+  }
   actions.append(cancel, ok);
-  popover.append(text, actions);
+  popover.append(actions);
   document.body.append(popover);
-  ok.focus();
+  if (requireInput) requireInput.focus();
+  else if (options?.danger) cancel.focus();
+  else ok.focus();
   closeOnOutside(popover);
 }
 
-export function promptPopover(label: string, placeholder: string, onSubmit: (value: string) => void): void {
+export function promptPopover(
+  label: string,
+  placeholder: string,
+  onSubmit: (value: string) => void,
+  options?: { submitLabel?: string; allowEmpty?: boolean }
+): void {
   closePopups();
   const popover = document.createElement("div");
   popover.className = "confirm-popover";
@@ -82,9 +114,12 @@ export function promptPopover(label: string, placeholder: string, onSubmit: (val
   const actions = document.createElement("div");
   actions.className = "confirm-actions";
   const cancel = Object.assign(document.createElement("button"), { type: "button", textContent: "キャンセル" });
-  const ok = Object.assign(document.createElement("button"), { type: "button", textContent: "作成", className: "primary" });
+  const ok = Object.assign(document.createElement("button"), { type: "button", textContent: options?.submitLabel || "作成", className: "primary" });
   cancel.addEventListener("click", () => popover.remove());
-  ok.addEventListener("click", () => { const value = input.value.trim(); if (value) { popover.remove(); onSubmit(value); } });
+  ok.addEventListener("click", () => {
+    const value = input.value.trim();
+    if (value || options?.allowEmpty) { popover.remove(); onSubmit(value); }
+  });
   input.addEventListener("keydown", (event) => { if (event.key === "Enter") ok.click(); });
   actions.append(cancel, ok);
   popover.append(text, actions);

@@ -27,7 +27,7 @@ export async function initProject(options: InitOptions = {}): Promise<string[]> 
     created.push(".uai/config.json（既存のためスキップ）");
   }
 
-  await writeIfMissing(root, join(root, ".uai", ".gitignore"), "snapshots/\nbackups/\nreports/\nruntime.json\nstate.json\nadopted/\nboards/*/board.lock\nboards/*/*.tmp\n", created);
+  await writeIfMissing(root, join(root, ".uai", ".gitignore"), "snapshots/\nbackups/\ncheckpoints/\nreports/\nruntime.json\nstate.json\nadopted/\nboards/*/board.lock\nboards/*/*.tmp\n", created);
   await writeIfMissing(root, join(root, ".uai", "prototype", "index.html"), homeHtml(), created);
   await writeIfMissing(root, join(root, ".uai", "prototype", "settings.html"), settingsHtml(), created);
   await writeIfMissing(root, join(root, ".uai", "prototype", "tokens.css"), tokensCss(), created);
@@ -48,8 +48,8 @@ export async function initProject(options: InitOptions = {}): Promise<string[]> 
   info("UAI プロジェクトを初期化しました。");
   for (const item of created) info(`- ${item}`);
   if (agent !== "claude") info(".mcp.json の登録は Claude Code 以外では次の設定を手動で追加してください:");
-  if (agent !== "claude") info(`  node ${cliPath} mcp`);
-  info("次の手順: uai.bat を実行するか、uai open を実行してください。");
+  if (agent !== "claude") info(`  uai mcp  (または node ${cliPath} mcp)`);
+  info("次の手順: Windows では uai.bat、macOS / Linux では uai open を実行してください。");
   return created;
 }
 
@@ -86,27 +86,26 @@ async function updateAgentGuide(root: string, agent: "claude" | "codex" | "gener
 }
 
 function agentGuide(agent: "claude" | "codex" | "generic"): string {
-  const boardTools = agent === "generic"
-    ? "- CLI で案くらべ: `uai board list`、`uai board show <お題>`、`uai variant add <お題> <フォルダ> --model <モデル名> --effort <エフォート>`、`uai variant update <お題> <文字> [<フォルダ>] [--model <モデル名>] [--effort <エフォート>`"
-    : "- MCP の案くらべ: `uai_board_list`、`uai_board_show`、`uai_variant_add`、`uai_variant_update`";
   const toolList = agent === "generic"
-    ? "- CLI で案くらべ操作: `uai board list`、`uai board show <お題>`、`uai variant add <お題> <フォルダ> --model <モデル名> --effort <エフォート>`、`uai variant update <お題> <文字> [<フォルダ>] [--model <モデル名>] [--effort <エフォート>`"
+    ? "- CLI コマンド: `uai open`、`uai copy-to-before`、`uai copy-to-after`、`uai verify`、`uai debug-values`、`uai board list`、`uai board show <お題>`、`uai variant add <お題> <フォルダ> --model <モデル名> --effort <エフォート>`、`uai variant update <お題> <文字> [<フォルダ>] [--model <モデル名>] [--effort <エフォート>]`"
     : "- MCP ツール一覧: `uai_open`、`uai_status`、`uai_copy_after_to_before`、`uai_copy_before_to_after`、`uai_get_instructions`、`uai_set_instruction_status`、`uai_board_list`、`uai_board_show`、`uai_variant_add`、`uai_variant_update`、`uai_port_queue`、`uai_port_diff`、`uai_mark_ported`、`uai_verify_mapping`、`uai_compare_real`、`uai_list_scenarios`、`uai_save_scenario`、`uai_evaluate`、`uai_get_report`、`uai_get_debug_values`";
+  const copyAfter = agent === "generic" ? "`uai copy-to-before`（MCP なら `uai_copy_after_to_before`）" : "`uai_copy_after_to_before`";
+  const copyBefore = agent === "generic" ? "`uai copy-to-after`（MCP なら `uai_copy_before_to_after`）" : "`uai_copy_before_to_after`";
+  const openCmd = agent === "generic" ? "`uai open`（MCP なら `uai_open`）" : "`uai_open`";
   return `# UAI の使い方
 
 UAI は 1 枚のキャンバスです。変更前の窓(\`.uai/before/\`)と変更後の窓(\`.uai/prototype/\`、正本)を自由に動かして比べます。
 採用は人が窓の右クリックから選びます。AI が採用しません。
-- 変更後を変更前にそろえたいとき: \`uai_copy_after_to_before\`
-- 変更前に戻したいとき: \`uai_copy_before_to_after\`
+- 変更後を変更前にそろえたいとき: ${copyAfter}
+- 変更前に戻したいとき: ${copyBefore}
 - 上書きされた側は \`.uai/backups/\` に退避されます。
 - モックの約束事は \`.uai/prototype/UAI_CONVENTIONS.md\` を確認してください。
-- 人に見せるときは \`uai_open\` を呼んでください。
-${boardTools}
+- 人に見せるときは ${openCmd} を実行してください。
 ${toolList}
 
 ## 案くらべ
 - 人が変更後の窓で要素を右クリックし「この部品でお題を作る」と、キャンバスの下に原案のカードとお題の列ができます。
-- 利用者が agy など別の AI に依頼文を渡して案を作ります。UAI は AI を選んだり起動したりしません。
+- 利用者が別の AI エージェントに依頼文を渡して案を作ります。UAI は AI を選んだり起動したりしません。
 - AI がやること:
   1. ${agent === "generic" ? "`uai board show <お題>`" : "`uai_board_show`"}で、お題の対象 ID、原案、トークン、カードごとの指示を読む。
   2. 作業フォルダに \`part.html\` / \`part.css\` / \`part.js\` を作る。

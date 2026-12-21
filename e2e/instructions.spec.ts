@@ -109,8 +109,13 @@ test("4. 追加した時点でpendingになり、一覧をコピーできる", a
   const instructions = JSON.parse(file) as Array<{ status: string }>;
   expect(instructions[0].status).toBe("pending");
   await page.locator("#copy-all").click();
+  await expect(page.locator("#toast")).toContainText("すべてコピーしました");
+  await expect(page.locator("#copy-all")).toHaveText("コピーしました");
   const clipboard = await page.evaluate(() => navigator.clipboard.readText());
   expect(clipboard).toContain("home.header");
+  await page.locator('[data-instruction-id] [data-action="copy"]').click();
+  await expect(page.locator("#toast")).toContainText("コピーしました");
+  await expect(page.locator('[data-instruction-id] [data-action="copy"]')).toHaveText("コピーしました");
 });
 
 test("5. PATCHで対応済みにして一覧が自動更新される", async ({ page }) => {

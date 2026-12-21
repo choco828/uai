@@ -289,7 +289,7 @@ class CanvasStrokes {
     const ids = selectedStrokeIds(this.controller, object.id);
     const overlap = topSelectionTarget(this.controller.state, object, this.controller);
     return [
-      { label: "この範囲で指示を書く", disabled: !overlap, action: () => { if (overlap) this.selectInTarget(object, overlap); } },
+      { label: "この範囲でモック修正を書く", disabled: !overlap, action: () => { if (overlap) this.selectInTarget(object, overlap); } },
       { label: "前面へ", action: () => this.layer(ids, "forward"), separatorBefore: true },
       { label: "背面へ", action: () => this.layer(ids, "backward") },
       { label: "最前面へ", action: () => this.layer(ids, "front") },
@@ -307,11 +307,11 @@ class CanvasStrokes {
     const frame = card
       ? document.querySelector<HTMLIFrameElement>(`.canvas-card[data-object="${CSS.escape(targetId)}"] iframe`)
       : frameOf(targetId as "before" | "after");
-    if (!target || !frame?.contentWindow) { this.toast("指示の範囲を画面に送れませんでした"); return; }
+    if (!target || !frame?.contentWindow) { this.toast("モック修正の範囲を画面に送れませんでした"); return; }
     const rect = canvasRectToIframe(rectOf(object, this.controller), target, WINDOW_BORDER, card ? 28 : WINDOW_TITLE_HEIGHT);
     const pane = card ? "after" : targetId as "before" | "after";
     try { frame.contentWindow.postMessage({ source: "uai", type: "selectRect", pane, rect }, location.origin); }
-    catch { this.toast("指示の範囲を画面に送れませんでした"); }
+    catch { this.toast("モック修正の範囲を画面に送れませんでした"); }
   }
 
   private layer(ids: string[], action: "forward" | "backward" | "front" | "back"): void {

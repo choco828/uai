@@ -5,7 +5,7 @@ describe("buildCardRequestText", () => {
   it("案の依頼文を作る", () => {
     expect(buildCardRequestText("hpbar", "A")).toContain("案 A");
   });
-  it("原案とカード指示件数を含める", () => {
-    expect(buildCardRequestText("hpbar", "original", 2)).toContain("カードの指示(2 件)も反映してください。");
+  it("原案とカードのモック修正件数を含める", () => {
+    expect(buildCardRequestText("hpbar", "original", 2)).toContain("カードのモック修正(2 件)も反映してください。");
   });
 });

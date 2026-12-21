@@ -14,6 +14,8 @@ export interface BoardJson {
   height: number;
   createdAt: string;
   nextIndex: number;
+  /** モック(.uai/prototype)に最後に保存した案の文字 */
+  appliedLetter?: string;
   variants: VariantMeta[];
 }
 
@@ -169,7 +171,20 @@ export async function deleteVariant(root: string, name: string, letter: string):
   const board = await readBoard(root, name);
   if (!board.variants.some((item) => item.letter === letter)) throw new Error(`案が見つかりません: ${letter}`);
   await rm(join(boardDir(root, name), "variants", letter), { recursive: true, force: true });
-  await writeBoard(root, board, { ...board, variants: board.variants.filter((item) => item.letter !== letter) });
+  const next: BoardJson = { ...board, variants: board.variants.filter((item) => item.letter !== letter) };
+  if (next.appliedLetter === letter) delete next.appliedLetter;
+  await writeBoard(root, board, next);
+  });
+}
+
+export async function setAppliedLetter(root: string, name: string, letter: string | null): Promise<void> {
+  if (letter !== null) validateLetter(letter);
+  await withBoardLock(root, name, async () => {
+    const board = await readBoard(root, name);
+    const next: BoardJson = { ...board };
+    if (letter === null) delete next.appliedLetter;
+    else next.appliedLetter = letter;
+    await writeBoard(root, board, next);
   });
 }
 

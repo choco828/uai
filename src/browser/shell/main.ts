@@ -29,11 +29,17 @@ let currentState: StateApi | null = null;
 let shellState: { rate: number; paused: boolean } = { rate: 1, paused: false };
 const animationMaxes = new Map<string, number>();
 
+let toastTimer: number | undefined;
+
 function showToast(message: string): void {
   const toast = document.querySelector("#toast") as HTMLElement;
   toast.textContent = message;
   toast.classList.add("show");
-  window.setTimeout(() => toast.classList.remove("show"), 3000);
+  if (toastTimer !== undefined) window.clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => {
+    toast.classList.remove("show");
+    toastTimer = undefined;
+  }, 3000);
 }
 
 function sendTo(pane: PaneName, message: UaiMessage): void {
@@ -112,11 +118,11 @@ canvas.setEditHistoryHandlers({
       const response = await fetch(`/api/instructions/${encodeURIComponent(entry.id)}`, { method: "DELETE" });
       if (response.status === 409) { showToast("AI が対応中のため戻せません"); return "blocked"; }
       if (response.status === 404) return "missing";
-      if (!response.ok) { showToast("指示を戻せませんでした"); return "failed"; }
+      if (!response.ok) { showToast("モック修正を戻せませんでした"); return "failed"; }
       canvas.reloadEditTarget(entry.target);
       return "done";
     } catch {
-      showToast("指示を戻せませんでした");
+      showToast("モック修正を戻せませんでした");
       return "failed";
     }
   },
@@ -125,12 +131,12 @@ canvas.setEditHistoryHandlers({
       const response = await fetch("/api/instructions", {
         method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(entry.body)
       });
-      if (!response.ok) { showToast("指示をやり直せませんでした"); return null; }
+      if (!response.ok) { showToast("モック修正をやり直せませんでした"); return null; }
       const instruction = await response.json() as { id: string };
       canvas.reloadEditTarget(entry.target);
       return instruction.id;
     } catch {
-      showToast("指示をやり直せませんでした");
+      showToast("モック修正をやり直せませんでした");
       return null;
     }
   }
@@ -217,6 +223,7 @@ socket.addEventListener("message", (event) => {
     if (message.type === "instructions") void instructionsPanel.refresh();
     if (message.type === "report" && message.id) void reportPanel.open(message.id);
     if (message.type === "boards") canvas.refreshBoards();
+    if (message.type === "checkpoints") canvas.refreshCheckpoints();
   } catch {
     showToast("サーバー通知を処理できませんでした");
   }

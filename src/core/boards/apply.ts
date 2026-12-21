@@ -1,6 +1,6 @@
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join, posix, relative, resolve } from "node:path";
-import { readBoard, readPart } from "./store.js";
+import { readBoard, readPart, setAppliedLetter } from "./store.js";
 import { replaceElement } from "./html-splice.js";
 
 export async function applyVariant(root: string, name: string, letter: string): Promise<void> {
@@ -27,6 +27,7 @@ export async function applyVariant(root: string, name: string, letter: string): 
     html = removePartTag(html, board.name);
   }
   await writeFile(screenPath, html, "utf8");
+  await setAppliedLetter(root, name, letter === "original" ? null : letter);
 }
 
 function toHref(value: string): string { return value.split(/[\\\\/]/).join("/"); }

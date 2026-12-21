@@ -1,6 +1,7 @@
 import type { PaneName, SyncEvent, UaiMessage } from "../../shared/protocol.js";
 import { isUaiMessage } from "../../shared/protocol.js";
-import { toScrollRatio, fromScrollRatio } from "../../shared/sync.js";
+import { toScrollRatio, fromScrollRatio, isScrollEcho } from "../../shared/sync.js";
+import type { ScrollPosition } from "../../shared/sync.js";
 import { enterSelectMode, exitSelectMode, isSelecting, highlight, clearHighlight, selectRect } from "./selection.js";
 import { enterBucketMode, exitBucketMode, isBucketMode, setBucketConfig, reportTokens, applyEdit as applyBucketEdit } from "./bucket.js";
 import { enterMoveMode, exitMoveMode, isMoveMode, applyEdit as applyMoveEdit } from "./move.js";
@@ -94,6 +95,13 @@ if (pane) {
   }, true);
 
   let scrollQueued = false;
+  // 相手の窓から受けて動かした位置。この位置のままの scroll イベントは送り返さない
+  const appliedScroll = new WeakMap<object, ScrollPosition>();
+  function isEcho(key: object, current: ScrollPosition): boolean {
+    if (isScrollEcho(appliedScroll.get(key), current)) return true;
+    appliedScroll.delete(key);
+    return false;
+  }
   function recordScroll(): void {
     scrollQueued = false;
     const target = document.documentElement;
@@ -116,6 +124,7 @@ if (pane) {
       const target = event.target instanceof Element ? event.target : null;
       const closest = target?.closest("[data-uai-id]");
       if (closest) {
+        if (isEcho(closest, { left: closest.scrollLeft, top: closest.scrollTop })) return;
         const id = closest.getAttribute("data-uai-id") || undefined;
         emit({
           kind: "scroll",
@@ -125,6 +134,7 @@ if (pane) {
           timestamp: Date.now()
         });
       } else {
+        if (isEcho(document, { left: window.scrollX, top: window.scrollY })) return;
         recordScroll();
       }
     });
@@ -195,12 +205,14 @@ if (pane) {
         if (scrollTarget instanceof HTMLElement) {
           scrollTarget.scrollLeft = fromScrollRatio(event.scrollLeftRatio || 0, scrollTarget.scrollWidth, scrollTarget.clientWidth);
           scrollTarget.scrollTop = fromScrollRatio(event.scrollTopRatio || 0, scrollTarget.scrollHeight, scrollTarget.clientHeight);
+          appliedScroll.set(scrollTarget, { left: scrollTarget.scrollLeft, top: scrollTarget.scrollTop });
         }
       } else {
         window.scrollTo(
           fromScrollRatio(event.scrollLeftRatio || 0, document.documentElement.scrollWidth, window.innerWidth),
           fromScrollRatio(event.scrollTopRatio || 0, document.documentElement.scrollHeight, window.innerHeight)
         );
+        appliedScroll.set(document, { left: window.scrollX, top: window.scrollY });
       }
     }
     if (event.kind === "keydown") target.dispatchEvent(new KeyboardEvent("keydown", { key: event.key, bubbles: true }));

@@ -101,6 +101,7 @@ describe("お題と案の保存", () => {
     await writeFile(join(folder, "part.js"), "window.hpbar=1");
     await addVariant(value, "hpbar", folder, { model: "gpt", effort: "medium" });
     await applyVariant(value, "hpbar", "A");
+    expect((await readBoard(value, "hpbar")).appliedLetter).toBe("A");
     const screen = await readFile(join(value, ".uai", "prototype", "sub", "index.html"), "utf8");
     expect(screen).toContain("B");
     expect(screen.match(/data-uai-part="hpbar"/g)).toHaveLength(2);
@@ -109,6 +110,8 @@ describe("お題と案の保存", () => {
     expect(host).toContain("/pane/after/");
     expect(host).toContain("card-runtime.js");
     expect(host.lastIndexOf("part.js")).toBeGreaterThan(host.indexOf("card-runtime.js"));
+    await deleteVariant(value, "hpbar", "A");
+    expect((await readBoard(value, "hpbar")).appliedLetter).toBeUndefined();
   });
   it("複数の AI が同時に案を置いても、文字がぶつからない", async () => {
     const value = await root();

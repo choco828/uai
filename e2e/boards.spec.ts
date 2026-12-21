@@ -44,16 +44,25 @@ test("お題を作りカードで案を試して書き込んで削除できる",
 
   await page.locator('.canvas-card[data-object="card:hpbar:B"] .card-trial').click();
   await expect(page.frameLocator("#after-frame").locator('[data-uai-id="hud.hpbar"]')).toContainText("案B");
+  await expect(page.locator("#after-trial-banner")).toBeVisible();
+  await expect(page.locator("#after-trial-banner")).toContainText("仮当て中(モック未保存): hpbar の B");
+  await expect(page.locator('.canvas-card[data-object="card:hpbar:B"] .card-trial')).toHaveText("仮当て中");
   await page.keyboard.press("Control+z");
   await expect(page.frameLocator("#after-frame").locator('[data-uai-id="hud.hpbar"]')).toContainText("HP:100");
+  await expect(page.locator("#after-trial-banner")).toBeHidden();
   await page.locator('.canvas-card[data-object="card:hpbar:B"] .card-trial').click();
-  await page.locator('.canvas-card[data-object="card:hpbar:B"] .card-trial').click();
+  await expect(page.locator("#after-trial-banner")).toBeVisible();
+  await page.locator("#trial-banner-clear").click();
   await expect(page.frameLocator("#after-frame").locator('[data-uai-id="hud.hpbar"]')).toContainText("HP:100");
+  await expect(page.locator("#after-trial-banner")).toBeHidden();
 
   await page.locator('.canvas-card[data-object="card:hpbar:B"] .card-trial').click();
-  await page.locator('.canvas-window[data-window="after"] .window-title').click({ button: "right" });
-  await page.getByRole("menuitem", { name: "試し中の案を書き込む" }).click();
+  await page.locator("#trial-banner-apply").click();
+  await expect(page.locator("#toast")).toContainText("仮当て中の案をモックに保存しました");
+  await expect(page.locator("#after-trial-banner")).toBeHidden();
   await expect(page.frameLocator("#after-frame").locator('[data-uai-id="hud.hpbar"]')).toContainText("案B");
+  await expect(page.locator('.canvas-card[data-object="card:hpbar:B"] .card-applied')).toBeVisible();
+  await expect(page.locator('.canvas-card[data-object="card:hpbar:B"] .card-applied')).toHaveText("モック反映済");
 
   await page.locator('.canvas-card[data-object="card:hpbar:B"]').click({ button: "right" });
   await page.getByRole("menuitem", { name: "この案を削除" }).click();
@@ -112,4 +121,60 @@ test("カードの中でRの範囲指定をすると画面IDがカードにな�
     });
     return result[0];
   }).toMatchObject({ pane: "after", screen: "card:hpbar:original" });
+});
+
+test("複数選択で案を一気に削除でき、原案は巻き込まれずお題削除は名前確認が入る", async ({ page }) => {
+  await enterWindow(page, "after");
+  await page.frameLocator("#after-frame").locator('[data-uai-id="hud.hpbar"]').click({ button: "right" });
+  await page.getByRole("menuitem", { name: "この部品でお題を作る" }).click();
+  await page.getByPlaceholder("hpbar").fill("hpbar");
+  await page.getByRole("button", { name: "作成" }).click();
+  await page.keyboard.press("Escape");
+
+  const cli = join(process.cwd(), "dist", "cli.js");
+  for (const label of ["A", "B", "C"]) {
+    const dir = join(root, `multi-${label}`);
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(dir, "part.html"), `<div data-uai-id="hud.hpbar"><span>案${label}</span></div>`);
+    const added = spawnSync(process.execPath, [cli, "variant", "add", "hpbar", dir, "--model", "m", "--effort", "high"], { cwd: root, encoding: "utf8" });
+    expect(added.status, added.stderr || added.stdout).toBe(0);
+  }
+  await expect(page.locator('.canvas-card[data-object="card:hpbar:C"]')).toBeVisible();
+
+  // 案が残っている状態で原案を右クリックすると、お題名入力がないと削除できない
+  await page.locator('.canvas-card[data-object="card:hpbar:original"]').click({ button: "right" });
+  await page.getByRole("menuitem", { name: "お題ごとすべて削除(原案 + 3 件の案)" }).click();
+  await expect(page.getByRole("button", { name: "すべて削除" })).toBeDisabled();
+  await page.getByRole("button", { name: "キャンセル" }).click();
+
+  // 原案だけ選択して Delete を押しても消えない
+  await page.locator('.canvas-card[data-object="card:hpbar:original"] .card-heading').click();
+  await page.keyboard.press("Delete");
+  await expect(page.locator("#toast")).toContainText("原案はお題の本体です");
+  await expect(page.locator('.canvas-card[data-object="card:hpbar:original"]')).toBeVisible();
+
+  // 原案 + A + B を複数選択して一括削除すると、A と B だけ消えて原案と C は残る
+  await page.locator('.canvas-card[data-object="card:hpbar:A"] .card-heading').click({ modifiers: ["Shift"] });
+  await page.locator('.canvas-card[data-object="card:hpbar:B"] .card-heading').click({ modifiers: ["Shift"] });
+  await page.locator('.canvas-card[data-object="card:hpbar:B"] .card-heading').click({ button: "right" });
+  await page.getByRole("menuitem", { name: "選択した 2 件の案を削除" }).click();
+  await expect(page.locator(".confirm-popover")).toContainText("原案は削除されません");
+  await page.getByRole("button", { name: "2 件を削除" }).click();
+  await expect(page.locator("#toast")).toContainText("2 件の案を削除しました");
+  await expect(page.locator('.canvas-card[data-object="card:hpbar:A"]')).toHaveCount(0);
+  await expect(page.locator('.canvas-card[data-object="card:hpbar:B"]')).toHaveCount(0);
+  await expect(page.locator('.canvas-card[data-object="card:hpbar:original"]')).toBeVisible();
+  await expect(page.locator('.canvas-card[data-object="card:hpbar:C"]')).toBeVisible();
+
+  // 残った C は Delete キーで削除できる
+  await page.locator('.canvas-card[data-object="card:hpbar:C"] .card-heading').click();
+  await page.keyboard.press("Delete");
+  await page.getByRole("button", { name: "削除する" }).click();
+  await expect(page.locator('.canvas-card[data-object="card:hpbar:C"]')).toHaveCount(0);
+
+  // 案が 0 件になったお題はそのまま削除できる
+  await page.locator('.canvas-card[data-object="card:hpbar:original"]').click({ button: "right" });
+  await page.getByRole("menuitem", { name: "お題を削除" }).click();
+  await page.getByRole("button", { name: "削除する" }).click();
+  await expect(page.locator('.canvas-card[data-object="card:hpbar:original"]')).toHaveCount(0);
 });
